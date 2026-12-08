@@ -1,0 +1,87 @@
+rules_version = '2';
+// MedReminder — every document is private. Access is granted only to the owner of a family
+// profile and to people the owner explicitly invited who accepted (an access grant doc exists).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function grant(ownerUid, memberId) {
+      return get(/databases/$(database)/documents/users/$(ownerUid)/members/$(memberId)/access/$(request.auth.uid)).data;
+    }
+    function hasGrant(ownerUid, memberId) {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(ownerUid)/members/$(memberId)/access/$(request.auth.uid));
+    }
+    function isCaregiver(ownerUid, memberId) { return hasGrant(ownerUid, memberId) && grant(ownerUid, memberId).role == 'CAREGIVER'; }
+    function onlyChanges(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+
+    match /users/{uid} {
+      allow read, write: if isUser(uid);
+
+      // Profiles shared with this user (written by the user when accepting an invitation).
+      match /sharedWithMe/{shareId} {
+        allow read, delete: if isUser(uid);
+        allow create: if isUser(uid)
+          && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.acceptedUid == request.auth.uid
+          && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.status == 'ACCEPTED';
+      }
+
+      match /members/{memberId} {
+        // Owner: full control. Viewer and caregiver: may read the profile summary.
+        allow read: if isUser(uid) || hasGrant(uid, memberId);
+        allow write: if isUser(uid);
+
+        match /access/{granteeUid} {
+          allow read: if isUser(uid) || isUser(granteeUid);
+          allow delete: if isUser(uid) || isUser(granteeUid);
+          // Created by the invitee, only for an invitation addressed to them that they accepted.
+          allow create: if isUser(granteeUid)
+            && request.resource.data.role in ['CAREGIVER', 'VIEWER']
+            && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.ownerUid == uid
+            && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.memberId == memberId
+            && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.acceptedUid == granteeUid
+            && get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.role == request.resource.data.role;
+          allow update: if false;
+        }
+
+        // Medicine details: owner and caregivers only (viewers see completion, not medicines).
+        match /medicines/{id} { allow read: if isUser(uid) || isCaregiver(uid, memberId); allow write: if isUser(uid); }
+        match /schedules/{id} { allow read: if isUser(uid) || isCaregiver(uid, memberId); allow write: if isUser(uid); }
+        match /inventory/{id} {
+          allow read: if isUser(uid) || isCaregiver(uid, memberId);
+          allow write: if isUser(uid);
+          // A caregiver recording a dose may only change the running quantity.
+          allow update: if isCaregiver(uid, memberId) && onlyChanges(['currentQuantity', 'updatedAt']);
+        }
+        match /doses/{id} {
+          allow read: if isUser(uid) || isCaregiver(uid, memberId);
+          allow write: if isUser(uid);
+          // Caregivers may record a dose outcome (who did it is kept in recordedBy) but not reschedule it.
+          allow create, update: if isCaregiver(uid, memberId)
+            && request.resource.data.familyMemberId == memberId
+            && request.resource.data.status in ['TAKEN', 'SKIPPED', 'MISSED', 'SNOOZED', 'PENDING']
+            && (resource == null || onlyChanges(['status', 'actualTakenAt', 'recordedBy', 'snoozedUntil', 'notes', 'stockDeducted', 'updatedAt']));
+        }
+      }
+    }
+
+    match /invitations/{id} {
+      function invitee() { return signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == resource.data.invitedEmail; }
+      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid || invitee());
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.role in ['CAREGIVER', 'VIEWER']
+        && request.resource.data.invitedEmail is string;
+      // Owner can revoke; invitee can only accept or decline, recording their own uid.
+      allow update: if signedIn() && (
+        (resource.data.ownerUid == request.auth.uid && onlyChanges(['status']) && request.resource.data.status == 'REVOKED') ||
+        (invitee() && resource.data.status == 'PENDING' && onlyChanges(['status', 'acceptedUid', 'acceptedAt'])
+          && request.resource.data.status in ['ACCEPTED', 'DECLINED']
+          && (request.resource.data.status == 'DECLINED' || request.resource.data.acceptedUid == request.auth.uid))
+      );
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
