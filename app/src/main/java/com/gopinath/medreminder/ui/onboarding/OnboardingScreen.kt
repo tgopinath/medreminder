@@ -101,8 +101,8 @@ fun OnboardingScreen(onDone: () -> Unit, vm: OnboardingViewModel = hiltViewModel
 
 @Composable
 private fun ReminderArt() {
-    Box(Modifier.size(240.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = Modifier.width(260.dp)) {
+    ArtBackdrop {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = Modifier.width(280.dp)) {
             Column(Modifier.padding(Space.m)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Brand.Primary), contentAlignment = Alignment.Center) {
@@ -119,7 +119,7 @@ private fun ReminderArt() {
                 Spacer(Modifier.height(Space.s))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     listOf("Taken", "Snooze 10", "Snooze 15").forEach {
-                        Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                        Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
@@ -131,7 +131,7 @@ private fun ReminderArt() {
 @Composable
 private fun FamilyArt() {
     val c = LocalStatusColors.current
-    Box(Modifier.size(240.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    ArtBackdrop {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(Triple("Amma", 1, 1f), Triple("Appa", 2, 0.66f), Triple("You", 0, 0.5f)).forEach { (n, ci, p) ->
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp, modifier = Modifier.width(230.dp)) {
@@ -154,7 +154,7 @@ private fun FamilyArt() {
 @Composable
 private fun StockArt() {
     val c = LocalStatusColors.current
-    Box(Modifier.size(240.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    ArtBackdrop {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = Modifier.width(240.dp)) {
             Column(Modifier.padding(Space.m)) {
                 Text("Vitamin D3", style = MaterialTheme.typography.titleMedium)
@@ -166,5 +166,13 @@ private fun StockArt() {
                 Text("Refill by Friday", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun ArtBackdrop(content: @Composable () -> Unit) {
+    Box(Modifier.size(width = 300.dp, height = 260.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(240.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)))
+        content()
     }
 }

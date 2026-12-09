@@ -26,7 +26,7 @@ app/src/main/java/com/gopinath/medreminder/
   reminder            ReminderEngine (reconciler), AlarmScheduler, DoseNotifier, DoseActions,
                       receivers (alarm, notification actions, boot/time/zone), workers, diagnostics
   sync                Firebase gateway, auth, Firestore sync + invitations, FCM, analytics
-  billing / ads       Play Billing subscription, AdMob banner (free tier only)
+  billing             Play Billing subscription
   navigation / ui     Navigation graph and all screens (one package per feature)
 firebase/             firestore.rules, indexes, Cloud Function for family-activity pushes
 ```
@@ -90,10 +90,6 @@ release.keyPassword=...
 # Google sign-in: the OAuth *web* client id from Firebase console → Authentication → Google
 medreminder.googleWebClientId=1234-abc.apps.googleusercontent.com
 
-# AdMob (release). Debug always uses Google's test ids.
-medreminder.admobAppId=ca-app-pub-XXXX~YYYY
-medreminder.admobBannerId=ca-app-pub-XXXX/ZZZZ
-
 medreminder.supportEmail=support@yourdomain.com
 ```
 
@@ -132,11 +128,9 @@ badges on the paywall.
 | Refill alerts | Default threshold | Per-medicine thresholds and reminder dates |
 | CSV history export | — | ✓ |
 | Cloud backup, sync, caregivers | — | ✓ |
-| Ads | Non-personalised banner on list screens | None |
 
-Full JSON data export and account deletion are free for everyone. Ads never appear on reminders,
-dose confirmation or the Home dose card, and the advertising-ID permission is removed from the
-manifest.
+Full JSON data export and account deletion are free for everyone. The app shows no ads, and the
+advertising-ID permission is removed from the manifest.
 
 ## Privacy and security
 

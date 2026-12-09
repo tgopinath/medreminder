@@ -216,7 +216,7 @@ fun ScheduleScreen(nav: NavHostController, vm: ScheduleViewModel = hiltViewModel
 @Composable
 private fun statusColor(s: DoseStatus): Color {
     val c = LocalStatusColors.current
-    return when (s) { DoseStatus.TAKEN -> c.success; DoseStatus.MISSED -> c.danger; DoseStatus.SNOOZED -> c.warning; DoseStatus.SKIPPED, DoseStatus.CANCELLED -> c.muted; DoseStatus.PENDING -> MaterialTheme.colorScheme.primary }
+    return when (s) { DoseStatus.TAKEN -> c.success; DoseStatus.MISSED -> c.danger; DoseStatus.SNOOZED -> c.warning; DoseStatus.SKIPPED, DoseStatus.CANCELLED -> c.muted; DoseStatus.PENDING -> MaterialTheme.colorScheme.outline }
 }
 
 @Composable

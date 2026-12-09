@@ -149,7 +149,7 @@ fun DoseStatusPill(status: DoseStatus, modifier: Modifier = Modifier) {
         DoseStatus.MISSED -> Triple(c.danger, c.dangerContainer, Icons.Filled.Close)
         DoseStatus.SKIPPED -> Triple(c.muted, c.mutedContainer, Icons.Filled.SkipNext)
         DoseStatus.SNOOZED -> Triple(c.warning, c.warningContainer, Icons.Filled.Snooze)
-        DoseStatus.PENDING -> Triple(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, Icons.Filled.Schedule)
+        DoseStatus.PENDING -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceVariant, Icons.Filled.Schedule)
         DoseStatus.CANCELLED -> Triple(c.muted, c.mutedContainer, Icons.Filled.Close)
     }
     Pill(if (status == DoseStatus.PENDING) "Upcoming" else status.label, fg, bg, modifier.semantics { contentDescription = "Status ${status.label}" }, icon)

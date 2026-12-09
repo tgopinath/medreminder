@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.gopinath.medreminder.ads.Ads
 import com.gopinath.medreminder.billing.BillingManager
 import com.gopinath.medreminder.core.designsystem.MedTheme
 import com.gopinath.medreminder.data.prefs.AppSettings
@@ -36,7 +35,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleIntent(intent)
         billing.refreshEntitlement()
-        Ads.initWithConsent(this)
         setContent {
             val s by settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings(onboardingDone = true))
             MedTheme(themeMode = s.themeMode) {

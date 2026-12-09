@@ -92,6 +92,7 @@ fun DiagnosticsScreen(nav: NavHostController, vm: DiagnosticsViewModel = hiltVie
             InfoBanner(
                 if (issues == 0) "Everything MedReminder can check looks good. Some phone makers add their own battery limits, so keep the app installed and avoid force-stopping it."
                 else "$issues setting${if (issues > 1) "s" else ""} could stop reminders from arriving on time. MedReminder can't guarantee delivery while these are off.",
+                tone = if (issues == 0) com.gopinath.medreminder.core.designsystem.BannerTone.INFO else com.gopinath.medreminder.core.designsystem.BannerTone.WARNING,
             )
             checks.forEach { ch ->
                 MedCard {
@@ -128,7 +129,6 @@ fun PremiumScreen(nav: NavHostController, vm: PremiumViewModel = hiltViewModel()
         "Unlimited dose history" to "Free: last 30 days", "Custom refill alerts" to "Per-medicine thresholds and reminder dates",
         "Export medication history" to "CSV for your doctor or records", "Advanced adherence reports" to "Per medicine and per family member",
         "Cloud backup & sync" to "Encrypted in transit, private to you", "Multiple caregivers" to "Invite family with explicit consent",
-        "No ads" to "Ads never appear on reminders anyway",
     )
     Scaffold(topBar = { MedTopBar("", onBack = { nav.popBackStack() }) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Space.screen).padding(bottom = Space.xl)) {
@@ -196,7 +196,7 @@ object LegalText {
         "Cloud backup and family sharing" to "Only if you sign in and turn on Premium cloud sync, your records are stored in Google Firebase under your account and protected by security rules so only you — and people you explicitly invite and who accept — can read them. You can revoke access at any time.",
         "Notifications" to "Reminders are generated on your device. By default medicine names are hidden on the lock screen; you can change this in Settings.",
         "Analytics and crash reports" to "Usage analytics are off unless you turn them on, and never include medicine names, doses, notes or family details. Anonymous crash reports help us fix bugs and can be turned off.",
-        "Advertising" to "Free users may see non-personalised ads on a few screens. Ads are never shown on reminders or dose confirmation, and no health data or advertising ID is used for ads.",
+        "Advertising" to "MedReminder shows no ads, and no health data or advertising ID is ever used for advertising.",
         "Your rights" to "Export all your data from Profile → Export my data. Delete your account and all data from Profile → Delete account and data.",
         "Medical disclaimer" to "MedReminder is a reminder and tracking tool. It doesn't diagnose conditions or recommend changes to your medication. Always follow your doctor's or pharmacist's advice.",
     )

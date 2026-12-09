@@ -47,7 +47,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.gopinath.medreminder.ads.BannerAd
 import com.gopinath.medreminder.core.designsystem.BannerTone
 import com.gopinath.medreminder.core.designsystem.DateField
 import com.gopinath.medreminder.core.designsystem.EmptyState
@@ -130,13 +129,12 @@ fun InventoryScreen(nav: NavHostController, vm: InventoryViewModel = hiltViewMod
                     ProgressBar(if (days == null) 1f else (days / 30f), color = color)
                     Spacer(Modifier.height(Space.s))
                     Row {
-                        Text("${Fmt.quantity(inv.currentQuantity)} ${inv.unit.label.lowercase()} (est.)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("${Fmt.dose(inv.currentQuantity, inv.unit)} (est.)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Text(days?.let { "~$it days left" } ?: "As needed", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     inv.expiryDate?.let { Text("Expires ${Fmt.date(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-            item { BannerAd(s.isPremium, Modifier.padding(top = Space.m)) }
         }
     }
 }
@@ -189,18 +187,18 @@ fun RefillScreen(nav: NavHostController, vm: RefillViewModel = hiltViewModel()) 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Estimated stock", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${Fmt.quantity(inv.currentQuantity)} ${inv.unit.label.lowercase()}", style = MaterialTheme.typography.headlineMedium)
+                        Text(Fmt.dose(inv.currentQuantity, inv.unit), style = MaterialTheme.typography.headlineMedium)
                     }
                     StockStatusPill(info.status)
                 }
                 Spacer(Modifier.height(Space.s))
-                KeyValue("Daily usage", if (info.estimate.dailyUsage > 0) "${Fmt.quantity(info.estimate.dailyUsage)} ${inv.unit.label.lowercase()}" + if (inv.dailyConsumptionOverride != null) " (set by you)" else " (from schedule)" else "Not on a schedule")
-                KeyValue("Estimated stock remaining", info.estimate.daysRemaining?.let { "$it days" } ?: "—")
+                KeyValue("Daily usage", if (info.estimate.dailyUsage > 0) Fmt.dose(info.estimate.dailyUsage, inv.unit) + if (inv.dailyConsumptionOverride != null) " (set by you)" else " (from schedule)" else "Not on a schedule")
+                KeyValue("Estimated stock remaining", info.estimate.daysRemaining?.let { if (it == 1) "1 day" else "$it days" } ?: "—")
                 KeyValue("Expected refill date", info.estimate.refillByDate?.let { Fmt.date(it) } ?: "—")
-                KeyValue("Low-stock alert at", "${Fmt.quantity(inv.lowStockThreshold)} ${inv.unit.label.lowercase()}")
+                KeyValue("Low-stock alert at", Fmt.dose(inv.lowStockThreshold, inv.unit))
                 HorizontalDivider(Modifier.padding(vertical = Space.s))
                 Text(
-                    inv.lastConfirmedAt?.let { "Last confirmed: ${Fmt.quantity(inv.lastConfirmedQuantity ?: 0.0)} on ${Fmt.dateOfMillis(it)}. The estimate since then subtracts doses marked Taken." }
+                    inv.lastConfirmedAt?.let { "Last counted: ${Fmt.dose(inv.lastConfirmedQuantity ?: 0.0, inv.unit)} on ${Fmt.dateOfMillis(it)}. The estimate since then subtracts doses marked Taken." }
                         ?: "Not counted yet. The estimate subtracts doses marked Taken from the starting amount.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -143,7 +143,7 @@ fun MedicineDetailScreen(nav: NavHostController, vm: MedicineDetailViewModel = h
                 MedCard(onClick = { nav.navigate(Routes.refill(m.medicine.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("${Fmt.quantity(m.inventory.currentQuantity)} ${m.inventory.unit.label.lowercase()} remaining", style = MaterialTheme.typography.titleMedium)
+                            Text("${Fmt.dose(m.inventory.currentQuantity, m.inventory.unit)} remaining", style = MaterialTheme.typography.titleMedium)
                             Text("Estimated from doses recorded" + (info.estimate.daysRemaining?.let { " · ~$it days left" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         StockStatusPill(info.status)

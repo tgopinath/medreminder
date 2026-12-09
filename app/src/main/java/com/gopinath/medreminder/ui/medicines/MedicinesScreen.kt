@@ -40,7 +40,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.gopinath.medreminder.ads.BannerAd
 import com.gopinath.medreminder.core.designsystem.EmptyState
 import com.gopinath.medreminder.core.designsystem.LocalStatusColors
 import com.gopinath.medreminder.core.designsystem.MedCard
@@ -135,7 +134,6 @@ fun MedicinesScreen(nav: NavHostController, vm: MedicinesViewModel = hiltViewMod
                     action = if (ui.items.isEmpty()) "Add medicine" else null, onAction = { nav.navigate(Routes.addMedicine()) })
             }
             items(filtered, key = { it.medicine.id }) { m -> MedicineRow(m, ui.settings, vm.time) { nav.navigate(Routes.medicine(m.medicine.id)) } }
-            item { BannerAd(ui.settings.isPremium, Modifier.padding(top = Space.m)) }
         }
     }
 }

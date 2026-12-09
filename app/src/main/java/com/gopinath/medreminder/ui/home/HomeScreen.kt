@@ -1,6 +1,7 @@
 package com.gopinath.medreminder.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -341,12 +342,16 @@ private fun NextDoseCard(item: DoseItem, now: Long, s: AppSettings, onTaken: () 
         }
         Spacer(Modifier.height(Space.m))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Button(onClick = onTaken, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = on, contentColor = MaterialTheme.colorScheme.primary)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mark as Taken", style = MaterialTheme.typography.labelLarge)
+            val pad = PaddingValues(horizontal = 12.dp)
+            Button(onClick = onTaken, modifier = Modifier.weight(1.5f).height(48.dp), contentPadding = pad,
+                colors = ButtonDefaults.buttonColors(containerColor = on, contentColor = MaterialTheme.colorScheme.primary)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text("Mark as Taken", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = onSnooze, modifier = Modifier.height(48.dp), border = androidx.compose.foundation.BorderStroke(1.dp, on.copy(alpha = 0.6f)),
+            OutlinedButton(onClick = onSnooze, modifier = Modifier.weight(1f).height(48.dp), contentPadding = pad, border = androidx.compose.foundation.BorderStroke(1.dp, on.copy(alpha = 0.6f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = on)) {
-                Icon(Icons.Filled.Snooze, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Snooze ${s.snoozeMinutes}m")
+                Icon(Icons.Filled.Snooze, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text("${s.snoozeMinutes} min", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -357,13 +362,14 @@ fun TimelineRow(item: DoseItem, use24h: Boolean, isLast: Boolean, showMember: Bo
     val c = LocalStatusColors.current
     val dot = when (item.dose.status) {
         DoseStatus.TAKEN -> c.success; DoseStatus.MISSED -> c.danger; DoseStatus.SNOOZED -> c.warning
-        DoseStatus.SKIPPED, DoseStatus.CANCELLED -> c.muted; DoseStatus.PENDING -> MaterialTheme.colorScheme.primary
+        DoseStatus.SKIPPED, DoseStatus.CANCELLED -> c.muted; DoseStatus.PENDING -> MaterialTheme.colorScheme.outline
     }
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clickable(onClick = onClick)) {
         Text(Fmt.time(item.dose.scheduledAt, use24h), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp).padding(top = 14.dp))
         Column(Modifier.width(20.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(18.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            if (item.dose.status == DoseStatus.PENDING) Box(Modifier.size(10.dp).clip(CircleShape).border(2.dp, dot, CircleShape))
+            else Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
             if (!isLast) Box(Modifier.width(2.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
         }
         Spacer(Modifier.width(Space.s))
