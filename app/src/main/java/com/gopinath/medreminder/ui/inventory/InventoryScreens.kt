@@ -47,7 +47,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.gopinath.medreminder.ads.BannerAd
 import com.gopinath.medreminder.core.designsystem.BannerTone
 import com.gopinath.medreminder.core.designsystem.DateField
 import com.gopinath.medreminder.core.designsystem.EmptyState
@@ -136,7 +135,6 @@ fun InventoryScreen(nav: NavHostController, vm: InventoryViewModel = hiltViewMod
                     inv.expiryDate?.let { Text("Expires ${Fmt.date(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-            item { BannerAd(s.isPremium, Modifier.padding(top = Space.m)) }
         }
     }
 }

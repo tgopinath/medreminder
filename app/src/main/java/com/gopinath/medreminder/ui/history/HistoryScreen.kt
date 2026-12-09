@@ -46,7 +46,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.gopinath.medreminder.ads.BannerAd
 import com.gopinath.medreminder.core.designsystem.BannerTone
 import com.gopinath.medreminder.core.designsystem.ConfirmDialog
 import com.gopinath.medreminder.core.designsystem.DateField
@@ -214,7 +213,6 @@ fun HistoryScreen(nav: NavHostController, vm: HistoryViewModel = hiltViewModel()
                 item(key = "d$day") { Text(Fmt.dayHeader(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Space.m, bottom = Space.xs)) }
                 items(list, key = { it.dose.id }) { TimelineRow(it, ui.use24h, isLast = it == list.last()) { nav.navigate(Routes.dose(it.dose.id)) } }
             }
-            item { BannerAd(ui.isPremium, Modifier.padding(top = Space.m)) }
         }
     }
     if (shareDialog) {

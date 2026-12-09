@@ -71,7 +71,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import com.gopinath.medreminder.BuildConfig
 import com.gopinath.medreminder.MedReminderApp
-import com.gopinath.medreminder.ads.BannerAd
 import com.gopinath.medreminder.core.designsystem.ConfirmDialog
 import com.gopinath.medreminder.core.designsystem.ListRow
 import com.gopinath.medreminder.core.designsystem.MedCard
@@ -260,7 +259,6 @@ fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()
                     ToggleRow("Premium (debug override)", Icons.Outlined.WorkspacePremium, s.premiumDebugOverride, "Development builds only") { v -> vm.set { setPremiumDebugOverride(v) } }
                 }
             }
-            item { BannerAd(s.isPremium, Modifier.padding(top = Space.m)) }
         }
     }
 
