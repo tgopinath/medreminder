@@ -67,7 +67,7 @@ class ReminderEngine @Inject constructor(
         for (sch in schedules) {
             val med = medicines[sch.medicineId] ?: continue
             if (!sch.isActive || med.deleted || med.status != MedicineStatus.ACTIVE) continue
-            ScheduleGenerator.generate(med, sch, today, today.plusDays(HORIZON_DAYS), zone)
+            ScheduleGenerator.generate(med, sch, today, today.plusDays(HORIZON_DAYS), zone, s.meals)
                 .filter { it.instantMillis > now }
                 .forEach { o ->
                     wanted[o.doseId] = DoseRecordEntity(

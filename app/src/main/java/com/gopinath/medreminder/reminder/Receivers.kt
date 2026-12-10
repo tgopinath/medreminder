@@ -48,6 +48,7 @@ class DoseActionReceiver : BroadcastReceiver() {
                 ACTION_SNOOZE_10 -> actions.snooze(doseId, 10, actor)
                 ACTION_SNOOZE_15 -> actions.snooze(doseId, 15, actor)
                 ACTION_SKIP -> actions.skip(doseId, actor)
+                ACTION_SILENCE -> { AlarmRingService.stopIfRinging(app, doseId, keepNotification = true); null }
                 else -> null
             }
             if (result is DoseActionResult.InsufficientStock) {
@@ -63,6 +64,7 @@ class DoseActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE_10 = "com.gopinath.medreminder.ACTION_SNOOZE_10"
         const val ACTION_SNOOZE_15 = "com.gopinath.medreminder.ACTION_SNOOZE_15"
         const val ACTION_SKIP = "com.gopinath.medreminder.ACTION_SKIP"
+        const val ACTION_SILENCE = "com.gopinath.medreminder.ACTION_SILENCE"
     }
 }
 

@@ -25,6 +25,16 @@ object ReminderDiagnostics {
         val exact = alarms.canScheduleExact()
         val batteryOk = pm.isIgnoringBatteryOptimizations(pkg)
         val restricted = Build.VERSION.SDK_INT >= 28 && am.isBackgroundRestricted
+        val fullScreenOk = Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()
+        val alarmCheck = if (settings.alarmStyle) listOf(
+            DiagnosticCheck(
+                "Full-screen alarm", fullScreenOk,
+                if (fullScreenOk) "When a dose is due, the alarm screen can open over the lock screen."
+                else "Android hasn't allowed full-screen alarms, so the alarm rings but only shows as a notification. Allow it so the alarm screen opens over the lock screen.",
+                "Allow full-screen alarms",
+                if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$pkg")) else null,
+            ),
+        ) else emptyList()
         return listOf(
             DiagnosticCheck(
                 "Notifications", notifier.notificationsAllowed(),
@@ -54,6 +64,6 @@ object ReminderDiagnostics {
                 if (!restricted) "Background activity isn't restricted." else "Background activity is restricted for MedReminder. Reminders may not be delivered until you remove the restriction.",
                 "Open app settings", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")),
             ),
-        )
+        ) + alarmCheck
     }
 }

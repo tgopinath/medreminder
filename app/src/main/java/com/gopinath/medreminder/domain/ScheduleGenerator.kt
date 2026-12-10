@@ -25,6 +25,10 @@ object ScheduleGenerator {
         csv.split(',').mapNotNull { s -> s.trim().takeIf { it.isNotEmpty() }?.let { runCatching { LocalTime.parse(it) }.getOrNull() } }
             .distinct().sorted()
 
+    /** Clock times for a meal-anchored schedule, using the household's meal times. */
+    fun mealTimes(csv: String, meals: MealTimes): List<LocalTime> =
+        MealAnchor.parseAll(csv).map(meals::timeFor).distinct().sorted()
+
     fun parseDays(csv: String): Set<DayOfWeek> =
         csv.split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { d -> d in 1..7 }?.let(DayOfWeek::of) }.toSet()
 
@@ -38,17 +42,19 @@ object ScheduleGenerator {
         fromDate: LocalDate,
         toDateInclusive: LocalDate,
         zone: ZoneId,
+        meals: MealTimes = MealTimes.DEFAULT,
     ): List<Occurrence> {
         val start = maxOf(LocalDate.ofEpochDay(schedule.startDate), LocalDate.ofEpochDay(medicine.startDate))
         val endCandidates = listOfNotNull(schedule.endDate, medicine.endDate).map(LocalDate::ofEpochDay)
         val end = (endCandidates + toDateInclusive).min()
         val from = maxOf(start, fromDate)
         if (from.isAfter(end)) return emptyList()
-        val times = parseTimes(schedule.reminderTimes).ifEmpty { listOf(LocalTime.of(9, 0)) }
+        val times = (if (schedule.scheduleType == ScheduleType.AROUND_MEALS) mealTimes(schedule.reminderTimes, meals) else parseTimes(schedule.reminderTimes))
+            .ifEmpty { listOf(LocalTime.of(9, 0)) }
 
         val locals: List<LocalDateTime> = when (schedule.scheduleType) {
             ScheduleType.ONCE_DAILY, ScheduleType.TWICE_DAILY, ScheduleType.THREE_TIMES_DAILY,
-            ScheduleType.FOUR_TIMES_DAILY, ScheduleType.CUSTOM_TIMES ->
+            ScheduleType.FOUR_TIMES_DAILY, ScheduleType.CUSTOM_TIMES, ScheduleType.AROUND_MEALS ->
                 days(from, end).flatMap { d -> times.map { d.atTime(it) } }
 
             ScheduleType.SPECIFIC_DAYS -> {

@@ -79,7 +79,7 @@ class UiFlowTest {
         runBlocking { db.familyDao().upsert(FamilyMemberEntity("self", "u1", "Asha", Relationship.SELF, createdAt = 0, updatedAt = 0)) }
         val vm = AddEditMedicineViewModel(
             SavedStateHandle(mapOf("id" to "", "memberId" to "")), MedicineRepository(db, time, settings, engine),
-            FamilyRepository(db, time, session, settings, engine), settings, time, Analytics(ctx, FirebaseGateway(ctx)),
+            FamilyRepository(db, time, session, settings, engine), settings, time, Analytics(ctx, FirebaseGateway(ctx)), ctx,
         )
         compose.setContent {
             MedTheme {

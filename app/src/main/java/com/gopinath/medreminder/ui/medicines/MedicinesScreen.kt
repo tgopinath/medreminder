@@ -83,6 +83,7 @@ fun scheduleSummary(m: MedicineWithDetails, use24h: Boolean): String {
             com.gopinath.medreminder.data.db.ScheduleType.EVERY_X_HOURS -> "Every ${s.intervalHours}h from $times"
             com.gopinath.medreminder.data.db.ScheduleType.EVERY_X_DAYS -> "Every ${s.intervalDays} days · $times"
             com.gopinath.medreminder.data.db.ScheduleType.SPECIFIC_DAYS -> ScheduleGenerator.parseDays(s.selectedDays).sorted().joinToString("/") { it.name.take(3).lowercase().replaceFirstChar(Char::uppercase) } + " · $times"
+            com.gopinath.medreminder.data.db.ScheduleType.AROUND_MEALS -> com.gopinath.medreminder.domain.MealAnchor.parseAll(s.reminderTimes).joinToString(", ") { it.label }.replaceFirstChar(Char::uppercase)
             com.gopinath.medreminder.data.db.ScheduleType.ONE_TIME -> "Once on ${Fmt.date(s.startDate)} · $times"
             else -> "${s.scheduleType.label} · $times"
         }

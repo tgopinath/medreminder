@@ -71,6 +71,9 @@ import com.gopinath.medreminder.core.designsystem.Space
 import com.gopinath.medreminder.core.designsystem.TimePickerDialog
 import com.gopinath.medreminder.core.util.Fmt
 import com.gopinath.medreminder.core.util.Ids
+import com.gopinath.medreminder.core.util.VoiceNotes
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.gopinath.medreminder.core.util.TimeProvider
 import com.gopinath.medreminder.data.db.DosageUnit
 import com.gopinath.medreminder.data.db.FamilyMemberEntity
@@ -87,6 +90,7 @@ import com.gopinath.medreminder.data.repo.FamilyRepository
 import com.gopinath.medreminder.data.repo.MedicineRepository
 import com.gopinath.medreminder.data.repo.PlanLimitException
 import com.gopinath.medreminder.domain.FamilyPermissions
+import com.gopinath.medreminder.domain.MealTimes
 import com.gopinath.medreminder.domain.ScheduleDraft
 import com.gopinath.medreminder.domain.ScheduleValidator
 import com.gopinath.medreminder.navigation.Routes
@@ -100,6 +104,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
+
+enum class VoiceState { NONE, SAVED, DRAFT, REMOVED }
 
 data class ScheduleForm(
     val id: String = Ids.new(),
@@ -157,16 +163,21 @@ class AddEditMedicineViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val time: TimeProvider,
     private val analytics: Analytics,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     val form = MutableStateFlow(MedicineForm())
     val members = MutableStateFlow<List<FamilyMemberEntity>>(emptyList())
     var use24h = false; private set
+    var meals: MealTimes = MealTimes.DEFAULT; private set
+    val voice = MutableStateFlow(VoiceState.NONE)
 
     init {
         val id = handle.get<String>("id").orEmpty()
         val memberArg = handle.get<String>("memberId").orEmpty()
         viewModelScope.launch {
             use24h = settings.current().use24h
+            meals = settings.current().meals
+            if (id.isNotBlank() && VoiceNotes.exists(appContext, id)) voice.value = VoiceState.SAVED
             val all = family.members.first().filter { FamilyPermissions.canEditMedicines(it.myRole) }
             members.value = all
             val today = time.today()
@@ -200,6 +211,28 @@ class AddEditMedicineViewModel @Inject constructor(
     }
     fun addSchedule() = form.update { it.copy(schedules = it.schedules + ScheduleForm(type = ScheduleType.CUSTOM_TIMES, times = listOf("13:00"), startDate = it.startDate, dosage = it.dosage)) }
     fun removeSchedule(index: Int) = form.update { f -> if (f.schedules.size <= 1) f else f.copy(schedules = f.schedules.filterIndexed { i, _ -> i != index }) }
+
+    /** A finished recording is kept as a draft until Save. */
+    fun voiceRecorded(ok: Boolean) { voice.value = if (ok) VoiceState.DRAFT else voice.value }
+    fun removeVoice() { VoiceNotes.discardDraft(appContext, form.value.id); voice.value = VoiceState.REMOVED }
+    fun voicePlaybackFile() = when (voice.value) {
+        VoiceState.DRAFT -> VoiceNotes.draft(appContext, form.value.id)
+        VoiceState.SAVED -> VoiceNotes.file(appContext, form.value.id)
+        else -> null
+    }
+
+    override fun onCleared() {
+        // Leaving without saving throws a new recording away.
+        if (!form.value.saved) VoiceNotes.discardDraft(appContext, form.value.id)
+    }
+
+    private fun applyVoice(medicineId: String) {
+        when (voice.value) {
+            VoiceState.DRAFT -> VoiceNotes.commitDraft(appContext, medicineId)
+            VoiceState.REMOVED -> VoiceNotes.delete(appContext, medicineId)
+            else -> Unit
+        }
+    }
 
     fun setType(t: MedicineType) = edit {
         copy(type = t, unit = when (t) {
@@ -264,6 +297,7 @@ class AddEditMedicineViewModel @Inject constructor(
                     val merged = existing?.copy(lowStockThreshold = inventory.lowStockThreshold, expiryDate = inventory.expiryDate, unit = inventory.unit) ?: inventory
                     repo.save(medicine, scheduleEntities, merged)
                 } else repo.save(medicine, scheduleEntities, inventory)
+                applyVoice(f.id)
                 analytics.event("medicine_saved", "type" to f.type.name, "edit" to f.isEdit.toString())
                 form.update { it.copy(saving = false, saved = true) }
             } catch (e: PlanLimitException) {
@@ -349,6 +383,9 @@ fun AddEditMedicineScreen(nav: NavHostController, vm: AddEditMedicineViewModel =
             }
             SecondaryButton("Add another reminder schedule", vm::addSchedule, Modifier.fillMaxWidth(), icon = Icons.Filled.Add)
 
+            SectionHeader("Voice reminder")
+            VoiceReminderCard(vm, f.id)
+
             SectionHeader("Stock")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -391,7 +428,11 @@ private fun ScheduleEditor(index: Int, s: ScheduleForm, removable: Boolean, use2
         }
         s.error?.let { InfoBanner(it, tone = BannerTone.DANGER); Spacer(Modifier.height(Space.s)) }
         DropdownField("How often", s.type, ScheduleType.entries, { it.label }, { t ->
-            vm.editSchedule(index) { copy(type = t, times = if (t in listOf(ScheduleType.CUSTOM_TIMES, ScheduleType.SPECIFIC_DAYS, ScheduleType.EVERY_X_DAYS)) times.ifEmpty { t.defaultTimes } else if (t == ScheduleType.EVERY_X_HOURS || t == ScheduleType.ONE_TIME) times.take(1).ifEmpty { t.defaultTimes } else t.defaultTimes) }
+            vm.editSchedule(index) {
+                // Meal tokens aren't clock times, so switching to or from "Around meals" starts fresh.
+                val base = if (type == ScheduleType.AROUND_MEALS || t == ScheduleType.AROUND_MEALS) emptyList() else times
+                copy(type = t, times = if (t in listOf(ScheduleType.CUSTOM_TIMES, ScheduleType.SPECIFIC_DAYS, ScheduleType.EVERY_X_DAYS)) base.ifEmpty { t.defaultTimes } else if (t == ScheduleType.EVERY_X_HOURS || t == ScheduleType.ONE_TIME) base.take(1).ifEmpty { t.defaultTimes } else t.defaultTimes)
+            }
         })
         Spacer(Modifier.height(Space.s))
         when (s.type) {
@@ -404,8 +445,10 @@ private fun ScheduleEditor(index: Int, s: ScheduleForm, removable: Boolean, use2
                         label = { Text(d.name.take(3).lowercase().replaceFirstChar(Char::uppercase)) })
                 }
             }
+            ScheduleType.AROUND_MEALS -> MealAnchorPicker(s.times, vm.meals, use24h) { tokens -> vm.editSchedule(index) { copy(times = tokens) } }
             else -> Unit
         }
+        if (s.type != ScheduleType.AROUND_MEALS) {
         Spacer(Modifier.height(Space.s))
         Text(if (s.type == ScheduleType.EVERY_X_HOURS) "First dose time" else "Reminder times", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(Space.xs))
@@ -420,6 +463,7 @@ private fun ScheduleEditor(index: Int, s: ScheduleForm, removable: Boolean, use2
             }
             val canAdd = s.type in listOf(ScheduleType.CUSTOM_TIMES, ScheduleType.SPECIFIC_DAYS, ScheduleType.EVERY_X_DAYS)
             if (canAdd) AssistChip(onClick = { editingTime = -1 }, label = { Text("Add time") }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)) })
+        }
         }
         Spacer(Modifier.height(Space.s))
         MedTextField(s.dosage, { v -> vm.editSchedule(index) { copy(dosage = v) } }, "Dose at each reminder", keyboardType = KeyboardType.Decimal)

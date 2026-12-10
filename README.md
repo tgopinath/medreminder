@@ -54,6 +54,25 @@ firebase/             firestore.rules, indexes, Cloud Function for family-activi
    alarm and leaves the schedule and `scheduledAt` unchanged. A correction from history restores
    or deducts stock as needed and keeps the earlier value in the audit trail.
 
+6. **Ring like an alarm (optional).** With Settings → Reminders → *Ring like an alarm* on, a due dose
+   starts `AlarmRingService`, a short foreground service that loops the alarm tone with vibration and
+   opens `AlarmActivity` over the lock screen (big Taken, Snooze and Stop ringing buttons, the pill
+   photo). It stops after two minutes and leaves the normal notification behind. Medicine names stay
+   hidden on the lock screen until the phone is unlocked if *Hide medicine names* is on. Android 14+
+   asks the user to allow full-screen alarms; Reminder diagnostics shows when it is off. Backlog
+   (late) reminders never ring.
+7. **Family voice reminders.** Each medicine can have a voice clip of up to 20 seconds recorded on the
+   Add / Edit medicine screen (for example "Amma, BP mathirai saapidunga"). It plays in place of the
+   usual sound: looped in alarm style, or twice otherwise. Clips live in app-private storage
+   (`files/voice/<medicineId>.m4a`), are never synced, and the microphone is asked for only when the
+   user taps Record.
+8. **Around-meals schedules.** A schedule can be "Around meals" (before / with / after breakfast, lunch
+   and dinner) instead of clock times. The meal anchors are stored as tokens in `reminderTimes`
+   (`AFTER_BREAKFAST`), so the schema is unchanged, and the times come from the household's meal
+   times in Settings (default 8:00, 13:00, 20:00, 30 minutes before or after). When a meal is logged
+   from the Home screen, `MealLogger` moves today's "with" and "after" doses for that meal to follow
+   it, the same way a snooze does: the dose keeps its scheduled time and the change is audited.
+
 MedReminder can't guarantee delivery when notifications, exact alarms or background activity are
 turned off. It says this in the app and doesn't claim otherwise.
 

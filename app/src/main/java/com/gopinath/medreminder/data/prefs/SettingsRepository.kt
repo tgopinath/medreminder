@@ -13,6 +13,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.gopinath.medreminder.domain.Meal
+import com.gopinath.medreminder.domain.MealTimes
+import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,8 +42,39 @@ data class AppSettings(
     val lastSyncAt: Long = 0,
     val lastSyncError: String? = null,
     val sampleDataSeeded: Boolean = false,
+    /** Ring like an alarm clock: full-screen, looping sound, until Taken / Snooze / Dismiss (up to 2 minutes). */
+    val alarmStyle: Boolean = false,
+    val breakfastTime: String = "08:00",
+    val lunchTime: String = "13:00",
+    val dinnerTime: String = "20:00",
+    val mealBeforeMinutes: Int = 30,
+    val mealAfterMinutes: Int = 30,
+    /** Today's logged meals: "<epochDay>;BREAKFAST=<millis>;LUNCH=<millis>". Older days are ignored. */
+    val mealLog: String = "",
 ) {
     val isPremium: Boolean get() = premiumEntitled || premiumDebugOverride
+
+    val meals: MealTimes
+        get() = MealTimes(
+            breakfast = parseTime(breakfastTime, LocalTime.of(8, 0)),
+            lunch = parseTime(lunchTime, LocalTime.of(13, 0)),
+            dinner = parseTime(dinnerTime, LocalTime.of(20, 0)),
+            beforeMinutes = mealBeforeMinutes.coerceIn(0, 120),
+            afterMinutes = mealAfterMinutes.coerceIn(0, 120),
+        )
+
+    /** When each meal was logged on [epochDay], if it was. */
+    fun mealsLoggedOn(epochDay: Long): Map<Meal, Long> {
+        val parts = mealLog.split(';')
+        if (parts.firstOrNull()?.toLongOrNull() != epochDay) return emptyMap()
+        return parts.drop(1).mapNotNull { p ->
+            val (k, v) = p.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            val meal = Meal.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
+            v.toLongOrNull()?.let { meal to it }
+        }.toMap()
+    }
+
+    private fun parseTime(s: String, fallback: LocalTime) = runCatching { LocalTime.parse(s) }.getOrDefault(fallback)
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -67,6 +101,13 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val lastSync = longPreferencesKey("last_sync_at")
         val lastSyncError = stringPreferencesKey("last_sync_error")
         val seeded = booleanPreferencesKey("sample_seeded")
+        val alarmStyle = booleanPreferencesKey("alarm_style")
+        val breakfast = stringPreferencesKey("meal_breakfast")
+        val lunch = stringPreferencesKey("meal_lunch")
+        val dinner = stringPreferencesKey("meal_dinner")
+        val mealBefore = intPreferencesKey("meal_before_minutes")
+        val mealAfter = intPreferencesKey("meal_after_minutes")
+        val mealLog = stringPreferencesKey("meal_log")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -90,6 +131,13 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
             lastSyncAt = p[K.lastSync] ?: 0,
             lastSyncError = p[K.lastSyncError],
             sampleDataSeeded = p[K.seeded] ?: false,
+            alarmStyle = p[K.alarmStyle] ?: false,
+            breakfastTime = p[K.breakfast] ?: "08:00",
+            lunchTime = p[K.lunch] ?: "13:00",
+            dinnerTime = p[K.dinner] ?: "20:00",
+            mealBeforeMinutes = p[K.mealBefore] ?: 30,
+            mealAfterMinutes = p[K.mealAfter] ?: 30,
+            mealLog = p[K.mealLog] ?: "",
         )
     }
 
@@ -114,6 +162,15 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setSampleSeeded(v: Boolean) = context.dataStore.edit { it[K.seeded] = v }
     suspend fun setSyncResult(at: Long, error: String?) = context.dataStore.edit {
         if (error == null) { it[K.lastSync] = at; it.remove(K.lastSyncError) } else it[K.lastSyncError] = error
+    }
+    suspend fun setAlarmStyle(v: Boolean) = context.dataStore.edit { it[K.alarmStyle] = v }
+    suspend fun setMealTime(meal: Meal, hhmm: String) = context.dataStore.edit {
+        it[when (meal) { Meal.BREAKFAST -> K.breakfast; Meal.LUNCH -> K.lunch; Meal.DINNER -> K.dinner }] = hhmm
+    }
+    suspend fun setMealOffsets(before: Int, after: Int) = context.dataStore.edit { it[K.mealBefore] = before; it[K.mealAfter] = after }
+    suspend fun logMeal(epochDay: Long, meal: Meal, at: Long) = context.dataStore.edit { p ->
+        val current = AppSettings(mealLog = p[K.mealLog] ?: "").mealsLoggedOn(epochDay) + (meal to at)
+        p[K.mealLog] = (listOf(epochDay.toString()) + current.map { (m, t) -> "${m.name}=$t" }).joinToString(";")
     }
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
 }

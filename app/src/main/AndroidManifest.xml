@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Alarm-style reminders: a short foreground service rings, a full-screen screen shows over the lock screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Only to record a family voice reminder for a medicine; asked for when the user taps Record. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="com.android.vending.BILLING" />
     <!-- Never use the advertising id. The app shows no ads; Firebase Analytics would otherwise add this permission. -->
@@ -38,6 +43,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.alarm.AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.MedReminder" />
+
+        <service
+            android:name=".reminder.AlarmRingService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
 
         <receiver android:name=".reminder.DoseAlarmReceiver" android:exported="false" />
         <receiver android:name=".reminder.DoseActionReceiver" android:exported="false" />

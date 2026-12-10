@@ -95,6 +95,8 @@ import com.gopinath.medreminder.navigation.goTab
 import com.gopinath.medreminder.reminder.AlarmScheduler
 import com.gopinath.medreminder.reminder.DoseActionResult
 import com.gopinath.medreminder.reminder.DoseActions
+import com.gopinath.medreminder.reminder.MealLogger
+import com.gopinath.medreminder.domain.Meal
 import com.gopinath.medreminder.ui.common.greeting
 import com.gopinath.medreminder.ui.common.rememberNotificationPermission
 import com.gopinath.medreminder.ui.common.stockInfo
@@ -128,6 +130,9 @@ data class HomeUi(
     val settings: AppSettings = AppSettings(),
     val exactAlarms: Boolean = true,
     val hasMedicines: Boolean = true,
+    /** Shown only when some active medicine is scheduled around meals. */
+    val hasMealSchedules: Boolean = false,
+    val mealsLogged: Map<Meal, Long> = emptyMap(),
 )
 
 @HiltViewModel
@@ -142,6 +147,7 @@ class HomeViewModel @Inject constructor(
     private val actions: DoseActions,
     private val alarms: AlarmScheduler,
     private val userSession: UserSession,
+    private val mealLogger: MealLogger,
 ) : ViewModel() {
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -181,6 +187,11 @@ class HomeViewModel @Inject constructor(
             settings = s,
             exactAlarms = alarms.canScheduleExact(),
             hasMedicines = meds.isNotEmpty(),
+            hasMealSchedules = meds.any { m ->
+                m.medicine.status == MedicineStatus.ACTIVE && !m.medicine.deleted &&
+                    m.schedules.any { it.isActive && it.scheduleType == com.gopinath.medreminder.data.db.ScheduleType.AROUND_MEALS }
+            },
+            mealsLogged = s.mealsLoggedOn(date.toEpochDay()),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUi())
 
@@ -195,6 +206,14 @@ class HomeViewModel @Inject constructor(
 
     fun snooze(item: DoseItem, minutes: Int) = viewModelScope.launch {
         if (actions.snooze(item.dose.id, minutes, userSession.actorName()) == DoseActionResult.Done) _messages.send("Snoozed for $minutes min. The schedule is unchanged.")
+    }
+
+    fun logMeal(meal: Meal) = viewModelScope.launch {
+        val moved = mealLogger.logMeal(meal, userSession.actorName())
+        _messages.send(
+            if (moved == 0) "${meal.label} logged"
+            else "${meal.label} logged. Moved $moved reminder${if (moved == 1) "" else "s"} to match."
+        )
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
@@ -263,6 +282,11 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
                         }
                     }
                 }
+            }
+
+            if (ui.hasMealSchedules) {
+                item { SectionHeader("Meals today") }
+                item { MealsCard(ui.mealsLogged, ui.settings, vm::logMeal) }
             }
 
             item { SectionHeader("Today's schedule", action = "Full schedule", onAction = { nav.goTab(Routes.SCHEDULE) }) }
@@ -418,6 +442,35 @@ private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier, on
             }
             Spacer(Modifier.width(Space.s + 2.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2)
+        }
+    }
+}
+
+
+/** One tap per meal. Logging a meal moves that meal's "with" and "after" doses to follow it. */
+@Composable
+private fun MealsCard(logged: Map<Meal, Long>, settings: AppSettings, onLog: (Meal) -> Unit) {
+    MedCard {
+        Text(
+            "Tap when you eat. Doses set for \"with\" or \"after\" a meal move to follow it.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(Space.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Meal.entries.forEach { meal ->
+                val at = logged[meal]
+                if (at != null) OutlinedButton(onClick = { onLog(meal) }, modifier = Modifier.weight(1f)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(meal.label, maxLines = 1)
+                        Text(Fmt.time(at, settings.use24h), style = MaterialTheme.typography.labelSmall)
+                    }
+                } else Button(onClick = { onLog(meal) }, modifier = Modifier.weight(1f)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(meal.label, maxLines = 1)
+                        Text("Ate now", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }

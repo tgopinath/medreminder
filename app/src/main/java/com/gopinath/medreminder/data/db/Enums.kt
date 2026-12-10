@@ -18,7 +18,7 @@ enum class MedicineStatus(val label: String) { ACTIVE("Active"), PAUSED("Paused"
 
 enum class ScheduleType(val label: String) {
     ONCE_DAILY("Once daily"), TWICE_DAILY("Twice daily"), THREE_TIMES_DAILY("Three times daily"), FOUR_TIMES_DAILY("Four times daily"),
-    CUSTOM_TIMES("Custom times"), EVERY_X_HOURS("Every X hours"), SPECIFIC_DAYS("Specific days of the week"),
+    AROUND_MEALS("Around meals"), CUSTOM_TIMES("Custom times"), EVERY_X_HOURS("Every X hours"), SPECIFIC_DAYS("Specific days of the week"),
     EVERY_X_DAYS("Every X days"), ONE_TIME("One-time dose");
 
     /** Default times for the fixed-frequency types. */
@@ -28,6 +28,7 @@ enum class ScheduleType(val label: String) {
             TWICE_DAILY -> listOf("08:00", "20:00")
             THREE_TIMES_DAILY -> listOf("08:00", "14:00", "20:00")
             FOUR_TIMES_DAILY -> listOf("08:00", "12:00", "16:00", "20:00")
+            AROUND_MEALS -> listOf("AFTER_BREAKFAST")
             else -> listOf("09:00")
         }
 }

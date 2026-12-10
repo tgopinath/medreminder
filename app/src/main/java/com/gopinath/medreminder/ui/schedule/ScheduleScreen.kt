@@ -120,7 +120,7 @@ class ScheduleViewModel @Inject constructor(
         val (a, b) = range(f)
         // Beyond the stored horizon, show projected occurrences so the calendar can look ahead.
         val horizonEnd = time.today().plusDays(ReminderEngine.HORIZON_DAYS)
-        val projected = if (b.isAfter(horizonEnd)) project(meds, members, maxOf(a, horizonEnd.plusDays(1)), b) else emptyList()
+        val projected = if (b.isAfter(horizonEnd)) project(meds, members, maxOf(a, horizonEnd.plusDays(1)), b, s.meals) else emptyList()
         val all = (stored + projected).filter {
             (f.memberId == null || it.dose.familyMemberId == f.memberId) && (f.medicineId == null || it.dose.medicineId == f.medicineId) &&
                 (f.status == null || it.dose.status == f.status || (f.status == DoseStatus.PENDING && it.dose.status.isOpen))
@@ -128,11 +128,11 @@ class ScheduleViewModel @Inject constructor(
         CalUi(f, all, members, meds.filter { !it.medicine.deleted }, s.use24h)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CalUi())
 
-    private fun project(meds: List<MedicineWithDetails>, members: List<FamilyMemberEntity>, from: LocalDate, to: LocalDate): List<DoseItem> {
+    private fun project(meds: List<MedicineWithDetails>, members: List<FamilyMemberEntity>, from: LocalDate, to: LocalDate, meals: com.gopinath.medreminder.domain.MealTimes): List<DoseItem> {
         val byId = members.associateBy { it.id }
         return meds.filter { it.medicine.status == MedicineStatus.ACTIVE && !it.medicine.deleted }.flatMap { m ->
             m.schedules.filter { it.isActive }.flatMap { s ->
-                ScheduleGenerator.generate(m.medicine, s, from, to, time.zone()).map { o ->
+                ScheduleGenerator.generate(m.medicine, s, from, to, time.zone(), meals).map { o ->
                     DoseItem(
                         DoseRecordEntity(o.doseId, m.medicine.id, s.id, m.medicine.familyMemberId, o.instantMillis, o.local.toString(), o.quantity, updatedAt = 0),
                         m.medicine.medicineName, m.medicine.strength, m.medicine.dosageUnit, m.medicine.medicineType, m.medicine.instructions, m.medicine.photoPath,

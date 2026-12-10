@@ -78,6 +78,11 @@ import com.gopinath.medreminder.core.designsystem.MedTextField
 import com.gopinath.medreminder.core.designsystem.MemberAvatar
 import com.gopinath.medreminder.core.designsystem.PhotoStore
 import com.gopinath.medreminder.core.designsystem.SectionHeader
+import com.gopinath.medreminder.core.designsystem.TimePickerDialog
+import com.gopinath.medreminder.domain.Meal
+import com.gopinath.medreminder.core.util.Fmt
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Restaurant
 import com.gopinath.medreminder.core.designsystem.Space
 import com.gopinath.medreminder.data.db.MedDatabase
 import com.gopinath.medreminder.data.db.UserEntity
@@ -120,6 +125,9 @@ class ProfileViewModel @Inject constructor(
     val exact get() = alarms.canScheduleExact()
 
     fun set(block: suspend SettingsRepository.() -> Unit) = viewModelScope.launch { settingsRepo.block() }
+    /** Meal-time changes move every "around meals" dose, so re-plan reminders straight away. */
+    fun setAndReplan(block: suspend SettingsRepository.() -> Unit) = viewModelScope.launch { settingsRepo.block(); engine.reconcile("meal-times") }
+    fun deleteVoiceNotes() = com.gopinath.medreminder.core.util.VoiceNotes.deleteAll(context)
     fun updateProfile(name: String, photo: String?) = viewModelScope.launch { session.updateProfile(name, null, photo); _messages.send("Profile updated") }
     fun syncNow() = viewModelScope.launch {
         _messages.send(when (val r = sync.syncNow()) {
@@ -141,6 +149,7 @@ class ProfileViewModel @Inject constructor(
             androidx.work.WorkManager.getInstance(context).cancelAllWork()
             db.clearAllTables()
             PhotoStore.deleteAll(context)
+            com.gopinath.medreminder.core.util.VoiceNotes.deleteAll(context)
             settingsRepo.clearAll()
             settingsRepo.setSampleSeeded(true)
         }
@@ -221,6 +230,19 @@ fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()
                 Divider()
                 ListRow("Refill alert threshold", subtitle = "Alert when about ${s.refillAlertDays} days of stock remain", leading = Icons.Outlined.Inventory2, onClick = { dialog = "refill" })
                 Divider()
+                ToggleRow("Ring like an alarm", Icons.Outlined.Alarm, s.alarmStyle, "Full screen over the lock screen, ringing until you tap Taken, Snooze or Stop (up to 2 minutes)") { v ->
+                    vm.set { setAlarmStyle(v) }
+                    if (v && android.os.Build.VERSION.SDK_INT >= 34 &&
+                        !context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+                    ) runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}"))) }
+                }
+                Divider()
+                ListRow("Meal times", subtitle = "Breakfast ${Fmt.time(s.meals.breakfast, s.use24h)} · Lunch ${Fmt.time(s.meals.lunch, s.use24h)} · Dinner ${Fmt.time(s.meals.dinner, s.use24h)}",
+                    leading = Icons.Outlined.Restaurant, onClick = { dialog = "meal_BREAKFAST" })
+                Divider()
+                ListRow("Before and after meals", subtitle = "Before: ${s.meals.beforeMinutes} min earlier · After: ${s.meals.afterMinutes} min later",
+                    leading = Icons.Outlined.Timer, onClick = { dialog = "mealOffset" })
+                Divider()
                 ToggleRow("Hide medicine names on lock screen", Icons.Outlined.VisibilityOff, s.hideNamesOnLockScreen) { v -> vm.set { setHideNames(v) } }
                 Divider()
                 ListRow("Reminder diagnostics", subtitle = if (vm.exact) "Check what could delay reminders" else "Exact alarms are off — tap to fix", leading = Icons.Outlined.BugReport, onClick = { nav.navigate(Routes.DIAGNOSTICS) })
@@ -280,6 +302,16 @@ fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()
             }, confirmButton = { TextButton(onClick = { vm.updateProfile(name, photo); dialog = null }) { Text("Save") } }, dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } })
         }
         "theme" -> Choice("Dark mode", ThemeMode.entries, s.themeMode, { it.label }, { v -> vm.set { setThemeMode(v) } }) { dialog = null }
+        "meal_BREAKFAST", "meal_LUNCH", "meal_DINNER" -> {
+            val meal = Meal.valueOf(dialog!!.removePrefix("meal_"))
+            TimePickerDialog(s.meals.mealTime(meal), s.use24h, onDismiss = { dialog = null }) { t ->
+                vm.setAndReplan { setMealTime(meal, "%02d:%02d".format(t.hour, t.minute)) }
+                // Walk through all three meals in one go.
+                dialog = Meal.entries.getOrNull(meal.ordinal + 1)?.let { "meal_${it.name}" }
+            }
+        }
+        "mealOffset" -> Choice("Before and after meals", listOf(15, 30, 45, 60), s.meals.afterMinutes, { "$it minutes before or after" },
+            { v -> vm.setAndReplan { setMealOffsets(v, v) } }) { dialog = null }
         "snooze" -> Choice("Default snooze", listOf(5, 10, 15, 20, 30), s.snoozeMinutes, { "$it minutes" }, { v -> vm.set { setSnoozeMinutes(v) } }) { dialog = null }
         "lead" -> Choice("Reminder behaviour", listOf(0, 5, 10, 15, 30), s.upcomingLeadMinutes, { if (it == 0) "At dose time only" else "Heads-up $it min before" }, { v -> vm.set { setUpcomingLeadMinutes(v) } }) { dialog = null }
         "missed" -> Choice("Missed-dose delay", listOf(30, 60, 90, 120, 240), s.missedDelayMinutes, { if (it < 60) "$it minutes" else "${it / 60.0} hours".replace(".0 ", " ") }, { v -> vm.set { setMissedDelayMinutes(v) } }) { dialog = null }

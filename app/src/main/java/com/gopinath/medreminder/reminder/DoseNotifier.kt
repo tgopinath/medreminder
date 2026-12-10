@@ -2,6 +2,7 @@ package com.gopinath.medreminder.reminder
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
@@ -19,6 +20,8 @@ import androidx.core.content.ContextCompat
 import com.gopinath.medreminder.MainActivity
 import com.gopinath.medreminder.R
 import com.gopinath.medreminder.core.util.Fmt
+import com.gopinath.medreminder.core.util.VoiceNotes
+import com.gopinath.medreminder.ui.alarm.AlarmActivity
 import com.gopinath.medreminder.data.db.DoseItem
 import com.gopinath.medreminder.data.prefs.AppSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -63,6 +66,13 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
         }
         val channels = listOf(
             dose,
+            NotificationChannel(CH_ALARM, "Alarm-style reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                group = GROUP
+                description = "Full-screen dose alarms and family voice reminders. The app plays the sound itself."
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+            },
             NotificationChannel(CH_UPCOMING, "Upcoming doses", NotificationManager.IMPORTANCE_DEFAULT).apply { group = GROUP; description = "Heads-up before a dose is due" },
             NotificationChannel(CH_MISSED, "Missed doses", NotificationManager.IMPORTANCE_DEFAULT).apply { group = GROUP },
             NotificationChannel(CH_STOCK, "Stock, refill & expiry", NotificationManager.IMPORTANCE_DEFAULT).apply { group = GROUP },
@@ -71,10 +81,20 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
         sys.createNotificationChannels(channels)
     }
 
+    /** Ring (alarm style or a family voice clip) only for on-time doses, never for a backlog shown late. */
+    fun shouldRing(item: DoseItem, settings: AppSettings, late: Boolean): Boolean =
+        !late && (settings.alarmStyle || (settings.notificationSound && VoiceNotes.exists(context, item.dose.medicineId)))
+
     @SuppressLint("MissingPermission")
     override fun showDose(item: DoseItem, settings: AppSettings, late: Boolean) {
         if (!notificationsAllowed()) return
         ensureChannels(settings)
+        if (shouldRing(item, settings, late) && AlarmRingService.start(context, item.dose.id)) return
+        nm.notify(notificationId(item.dose.id), buildDose(item, settings, late, doseChannelId(settings), fullScreen = false))
+    }
+
+    /** The dose notification, shared by the plain reminder and the ringing alarm service. */
+    fun buildDose(item: DoseItem, settings: AppSettings, late: Boolean, channelId: String, fullScreen: Boolean): Notification {
         val d = item.dose
         val doseText = Fmt.dose(d.dosageQuantity, item.dosageUnit)
         val timeText = Fmt.time(d.scheduledAt, settings.use24h)
@@ -85,34 +105,36 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
             item.foodInstruction?.takeIf { it.name != "NONE" }?.let { add(it.label) }
             item.customInstruction?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
-        val builder = NotificationCompat.Builder(context, doseChannelId(settings))
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFF237C70.toInt())
             .setContentTitle(if (late) "MEDICINE TIME (late) · $title" else "MEDICINE TIME · $title")
             .setContentText(lines.first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(if (fullScreen) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (fullScreen) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
             .setOngoing(false)
             .setOnlyAlertOnce(false)
             .setWhen(d.scheduledAt)
             .setShowWhen(true)
-            .setContentIntent(openDoseIntent(d.id))
+            .setContentIntent(if (fullScreen) alarmScreenIntent(d.id) else openDoseIntent(d.id))
             .addAction(0, "Taken", actionIntent(d.id, DoseActionReceiver.ACTION_TAKEN))
             .addAction(0, "Snooze 10 min", actionIntent(d.id, DoseActionReceiver.ACTION_SNOOZE_10))
-            .addAction(0, "Snooze 15 min", actionIntent(d.id, DoseActionReceiver.ACTION_SNOOZE_15))
+        if (fullScreen) builder.setFullScreenIntent(alarmScreenIntent(d.id), true)
+            .addAction(0, "Stop ringing", actionIntent(d.id, DoseActionReceiver.ACTION_SILENCE))
+        else builder.addAction(0, "Snooze 15 min", actionIntent(d.id, DoseActionReceiver.ACTION_SNOOZE_15))
         if (settings.hideNamesOnLockScreen) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             builder.setPublicVersion(
-                NotificationCompat.Builder(context, doseChannelId(settings))
+                NotificationCompat.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle("Medicine time")
                     .setContentText("Unlock to see which medicine is due")
                     .build(),
             )
         } else builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        nm.notify(notificationId(d.id), builder.build())
+        return builder.build()
     }
 
     @SuppressLint("MissingPermission")
@@ -170,6 +192,7 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
     }
 
     override fun cancelDose(doseId: String) {
+        AlarmRingService.stopIfRinging(context, doseId)
         nm.cancel(notificationId(doseId))
         nm.cancel(notificationId("upcoming-$doseId"))
     }
@@ -181,6 +204,15 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
             putExtra(AndroidAlarmScheduler.EXTRA_DOSE_ID, doseId)
         }
         return PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun alarmScreenIntent(doseId: String): PendingIntent {
+        val i = Intent(context, AlarmActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            data = Uri.parse("medreminder://alarm/${Uri.encode(doseId)}")
+            putExtra(AndroidAlarmScheduler.EXTRA_DOSE_ID, doseId)
+        }
+        return PendingIntent.getActivity(context, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun openDoseIntent(doseId: String): PendingIntent {
@@ -203,6 +235,7 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
 
     companion object {
         const val GROUP = "medreminder"
+        const val CH_ALARM = "dose_alarm"
         const val CH_UPCOMING = "upcoming_doses"
         const val CH_MISSED = "missed_doses"
         const val CH_STOCK = "stock_alerts"
