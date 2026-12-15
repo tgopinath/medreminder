@@ -7,8 +7,13 @@ cloud sync.
 - Everything works offline in guest mode with no account.
 - Reminders are delivered from on-device alarms with Taken and Snooze actions right in the notification.
 - Stock goes down only when a dose is marked Taken. Refill dates are estimates, and the app always shows them as estimates.
+- As-needed (PRN) medicines are logged when taken, checked against the user's own gap and 24-hour limits.
+- Health logs (blood pressure, blood sugar, weight) with trend charts, and a mood and symptom diary.
+- Doctor appointments with a reminder before each visit, and a PDF doctor report.
+- Adherence percentage plus streaks (days in a row with every dose taken).
 - Family profiles, caregiver invitations (only after explicit consent), adherence history and export.
-- The app gives no medical advice and has no AI features.
+- The app gives no medical advice and has no AI features. There is no drug interaction checker, on purpose:
+  that would be medical advice. Health readings are recorded, never judged as high or low.
 
 ## Project layout
 
@@ -18,11 +23,12 @@ Single `:app` module with feature packages:
 app/src/main/java/com/gopinath/medreminder/
   core/designsystem   Theme (brand palette, light/dark), components, inputs, photo store
   core/util           TimeProvider (injectable clock), formatters, SQLCipher key provider
-  data/db             Room entities, DAOs, relations, converters (schema exported to app/schemas)
+  data/db             Room entities, DAOs, relations, converters, migrations (schema exported to app/schemas)
   data/prefs          DataStore settings
-  data/repo           Repositories, user session, sample data, exporter
+  data/repo           Repositories, user session, sample data, exporter (JSON, CSV, PDF doctor report)
   domain              Pure Kotlin: ScheduleGenerator, validators, adherence/refill calculators,
-                      family permissions, plan limits, sync conflict resolver
+                      streaks, as-needed limits, doctor report content, family permissions,
+                      plan limits, sync conflict resolver
   reminder            ReminderEngine (reconciler), AlarmScheduler, DoseNotifier, DoseActions,
                       receivers (alarm, notification actions, boot/time/zone), workers, diagnostics
   sync                Firebase gateway, auth, Firestore sync + invitations, FCM, analytics
@@ -72,6 +78,24 @@ firebase/             firestore.rules, indexes, Cloud Function for family-activi
    times in Settings (default 8:00, 13:00, 20:00, 30 minutes before or after). When a meal is logged
    from the Home screen, `MealLogger` moves today's "with" and "after" doses for that meal to follow
    it, the same way a snooze does: the dose keeps its scheduled time and the change is audited.
+
+9. **As-needed (PRN) medicines.** Turning on *Take as needed* on the Add / Edit medicine screen saves the
+   medicine with no schedule (any earlier schedule is switched off), so it never gets reminders or
+   generated doses. Optional limits come from the prescription or pack label: hours between doses and
+   the most in any 24 hours (a rolling window). Home and the medicine screen show when it was last taken
+   and when the next dose is within the limits. *Log a dose now* writes a Taken dose row
+   (`scheduleId = "prn"`, id `prn:<medicineId>@<local date-time>`) in one transaction with the stock
+   deduction and an audit row. Logging outside the limits asks first and is recorded honestly if the
+   user goes ahead. As-needed doses are left out of adherence, the day overview and streaks.
+10. **Appointment reminders.** Appointments use the same `AlarmScheduler` with `AlarmKind.APPOINTMENT`.
+   `reconcile()` arms reminders due in the next 48 hours, and shows a reminder at once if its time
+   passed while the phone was off (before the visit only). `notifiedAt` makes each reminder show once;
+   editing the time or reminder resets it. They use the "Doctor appointments" notification channel.
+11. **Wear OS.** There is no watch app. Dose notifications carry a `WearableExtender` with Taken and
+   Snooze 10 min, which run in the background (no phone screen opens) and share a dismissal id, so the
+   bridged watch copy works on its own and clears on both devices. Alarm-style ringing is an ongoing
+   foreground notification, which Wear OS doesn't normally bridge, so with *Ring like an alarm* on, the watch
+   may only see the notification left behind after ringing stops. Not yet tried on a real watch.
 
 MedReminder can't guarantee delivery when notifications, exact alarms or background activity are
 turned off. It says this in the app and doesn't claim otherwise.
@@ -137,6 +161,35 @@ Create a subscription with product id `medreminder_premium` and monthly and year
 Prices come from Play Console, so you can change them without an app update. Offer tags show as
 badges on the paywall.
 
+## Health records and the doctor report
+
+- **Health logs** (Profile → Health records, or Home → Quick actions): blood pressure (top, bottom,
+  optional pulse), blood sugar in mg/dL (fasting, after food or random) and weight in kg, per profile,
+  with a line chart of the last 30 readings. Input checks catch typing mistakes only (for example a
+  bottom number higher than the top one); readings are never labelled as good or bad.
+- **Mood and symptoms**: a 5-step mood, common symptoms or your own, and a note.
+- **Appointments**: doctor or clinic, reason, place, date and time, and a reminder (none, 30 min,
+  1 h, 2 h or 1 day before). Mark as done or cancel; cancelling turns the reminder off.
+- **Doctor report (PDF)**: from Dose history, for the selected profile (or everyone) and date range.
+  It's drawn on A4 pages with Android's `PdfDocument` and covers adherence (overall, per medicine and
+  the streak), current medicines with their schedules, as-needed use, each health log with a short
+  summary (count and average, or first and latest weight), the diary and upcoming appointments. The
+  content is built by the pure `DoctorReportBuilder`, so it's unit tested without drawing a PDF. It's
+  saved through the system file picker, like the CSV export.
+
+Health logs, the diary and appointments are kept on the device only. They aren't synced to the cloud
+or shared with caregivers; they leave the phone only in an export the user makes. The full JSON
+export includes them.
+
+## Database migrations
+
+The schema is at version 2 (`app/schemas/.../2.json`). `MedDatabase.MIGRATION_1_2` adds
+`asNeeded`, `prnMinGapMinutes` and `prnMaxPer24h` to `medicines` (existing medicines stay scheduled)
+and creates `health_logs`, `diary_entries` and `appointments` with their indices. It only adds, so all
+existing data is kept. `MigrationTest` builds a real version-1 database from `1.json`, fills it, opens
+it with the current Room database and checks that Room's schema validation passes and the data is
+still there.
+
 ## Free vs Premium
 
 | | Free | Premium |
@@ -145,7 +198,8 @@ badges on the paywall.
 | Profiles | You only | Up to 10 family profiles |
 | Dose history shown | Last 30 days (older data is kept) | Unlimited |
 | Refill alerts | Default threshold | Per-medicine thresholds and reminder dates |
-| CSV history export | — | ✓ |
+| Health logs, diary, appointments, streaks, as-needed medicines | ✓ | ✓ |
+| CSV history export and PDF doctor report | — | ✓ |
 | Cloud backup, sync, caregivers | — | ✓ |
 
 Full JSON data export and account deletion are free for everyone. The app shows no ads on any
@@ -167,13 +221,16 @@ plan, and the advertising-ID permission is removed from the manifest.
 
 ## Tests
 
-`./gradlew :app:testDebugUnitTest` runs 37 JVM tests:
+`./gradlew :app:testDebugUnitTest` runs 59 JVM tests:
 
 - `ScheduleGeneratorTest`: every schedule type, multiple daily reminders, end dates, time-zone behaviour, daily consumption
 - `DomainRulesTest`: adherence (excludes future, pending and cancelled doses), missed counts, refill maths, stock status, family permissions, plan limits, offline-sync conflict resolution, schedule validation
 - `ReminderEngineTest` (Robolectric + in-memory Room): dose generation, idempotency, obsolete-alarm cancellation on edit and pause, missed detection, snooze vs missed, time-zone re-timing, reboot restoration, lost-alarm late notification, duplicate-alarm suppression, exact-alarm fallback
 - `DoseActionsTest`: stock deducted once, no deduction for skipped or missed doses, snooze keeps the schedule, correction restores stock and writes the audit trail, insufficient stock, caregiver attribution
 - `UiFlowTest` (Compose + Robolectric): onboarding flow, and the Add Medicine validation and save flow
+- `NewFeaturesTest`: as-needed gap and rolling 24-hour limits, adherence and overview ignoring as-needed doses, streaks (missed and skipped end them, empty days and today in progress don't), health input checks, as-needed schedule text, doctor report content
+- `AsNeededAndAppointmentsTest` (Robolectric + in-memory Room): as-needed medicines get no doses or alarms, logging a dose deducts stock once and a correction restores it, appointment reminders are armed, shown once, re-armed on edit, shown late after a lost alarm, and never for cancelled or past visits
+- `MigrationTest` (Robolectric): a real version-1 database migrates to version 2 with its data intact
 
 Notification delivery, Doze behaviour and manufacturer battery limits need testing on real
 devices. The Reminder diagnostics screen lists what to check.

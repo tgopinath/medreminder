@@ -17,7 +17,8 @@ object AdherenceCalculator {
      * snoozed and cancelled doses are excluded so they never drag the percentage down.
      */
     fun calculate(doses: List<DoseRecordEntity>, now: Long): Adherence {
-        val due = doses.filter { it.scheduledAt <= now }
+        // As-needed doses have no schedule to keep to, so they never count towards adherence.
+        val due = doses.filter { it.scheduledAt <= now && !PrnRules.isPrn(it) }
         return Adherence(
             taken = due.count { it.status == DoseStatus.TAKEN },
             missed = due.count { it.status == DoseStatus.MISSED },
@@ -30,7 +31,7 @@ data class DayOverview(val total: Int, val taken: Int, val upcoming: Int, val mi
 
 object OverviewCalculator {
     fun forDay(doses: List<DoseRecordEntity>): DayOverview {
-        val live = doses.filter { it.status != DoseStatus.CANCELLED }
+        val live = doses.filter { it.status != DoseStatus.CANCELLED && !PrnRules.isPrn(it) }
         return DayOverview(
             total = live.size,
             taken = live.count { it.status == DoseStatus.TAKEN },

@@ -40,7 +40,8 @@ class FakeNotifier : DoseNotifier {
     override fun showDose(item: DoseItem, settings: AppSettings, late: Boolean) { shown += item.dose.id; if (late) this.late += item.dose.id }
     override fun showUpcoming(item: DoseItem, settings: AppSettings) {}
     override fun showMissed(items: List<DoseItem>, settings: AppSettings) { missedBatches += items.map { it.dose.id } }
-    override fun showAlert(key: String, channel: String, title: String, body: String, settings: AppSettings) {}
+    val alerts = mutableListOf<String>()
+    override fun showAlert(key: String, channel: String, title: String, body: String, settings: AppSettings) { alerts += key }
     override fun cancelDose(doseId: String) { cancelled += doseId }
     override fun notificationsAllowed() = true
 }

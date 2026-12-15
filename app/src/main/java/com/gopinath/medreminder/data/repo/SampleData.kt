@@ -69,6 +69,44 @@ class SampleData @Inject constructor(private val db: MedDatabase, private val ti
                         notifiedAt = o.instantMillis, updatedAt = now)))
                 }
             }
+            seedNewFeatures(self, mother, father, now)
         }
+    }
+
+    /** An as-needed medicine, health logs, a diary entry and an appointment, so v2 screens have something to show. */
+    private suspend fun seedNewFeatures(self: FamilyMemberEntity, mother: FamilyMemberEntity, father: FamilyMemberEntity, now: Long) {
+        val today = time.today()
+        val zone = time.zone()
+        val day = 86_400_000L
+        val prn = MedicineEntity("demo-prn", self.id, "Ibuprofen", null, MedicineCategory.PAIN_FEVER, MedicineType.TABLET, "200 mg", 1.0, DosageUnit.TABLET,
+            "Take with food", today.minusDays(20).toEpochDay(), null, null, null, createdAt = now, updatedAt = now,
+            asNeeded = true, prnMinGapMinutes = 6 * 60, prnMaxPer24h = 3)
+        db.medicineDao().upsert(prn)
+        db.inventoryDao().upsert(MedicineInventoryEntity("demo-inv-prn", prn.id, 18.0, DosageUnit.TABLET, 4.0, updatedAt = now))
+        listOf(3 * day + 5 * 3_600_000L, day + 2 * 3_600_000L).forEach { ago ->
+            val at = now - ago
+            val local = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime().withNano(0)
+            db.doseDao().insertIgnore(listOf(DoseRecordEntity("prn:${prn.id}@$local", prn.id, com.gopinath.medreminder.domain.PrnRules.SCHEDULE_ID, self.id, at, local.toString(), 1.0,
+                DoseStatus.TAKEN, actualTakenAt = at, recordedBy = "Demo", notifiedAt = at, stockDeducted = 1.0, updatedAt = now)))
+        }
+        val bp = listOf(138 to 88, 134 to 86, 141 to 90, 132 to 84, 136 to 85, 130 to 82, 133 to 84)
+        bp.forEachIndexed { i, (sys, dia) ->
+            val at = today.minusDays((bp.size - 1 - i).toLong()).atTime(8, 15).atZone(zone).toInstant().toEpochMilli()
+            if (at < now) db.healthDao().upsert(com.gopinath.medreminder.data.db.HealthLogEntity("demo-bp-$i", mother.id, com.gopinath.medreminder.data.db.HealthLogType.BLOOD_PRESSURE,
+                at, sys.toDouble(), dia.toDouble(), (70 + i).toDouble(), createdAt = now, updatedAt = now))
+        }
+        listOf(124.0, 131.0, 118.0, 127.0, 122.0).forEachIndexed { i, v ->
+            val at = today.minusDays((5 - i).toLong()).atTime(7, 30).atZone(zone).toInstant().toEpochMilli()
+            db.healthDao().upsert(com.gopinath.medreminder.data.db.HealthLogEntity("demo-sugar-$i", mother.id, com.gopinath.medreminder.data.db.HealthLogType.BLOOD_SUGAR,
+                at, v, context = com.gopinath.medreminder.data.db.SugarContext.FASTING.name, createdAt = now, updatedAt = now))
+        }
+        listOf(72.4, 72.1, 71.8).forEachIndexed { i, v ->
+            val at = today.minusDays(((2 - i) * 7).toLong()).atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+            if (at < now) db.healthDao().upsert(com.gopinath.medreminder.data.db.HealthLogEntity("demo-weight-$i", father.id, com.gopinath.medreminder.data.db.HealthLogType.WEIGHT,
+                at, v, createdAt = now, updatedAt = now))
+        }
+        db.healthDao().upsertDiary(com.gopinath.medreminder.data.db.DiaryEntryEntity("demo-diary-1", self.id, now - day, 4, "Headache", "Better after lunch", createdAt = now, updatedAt = now))
+        db.appointmentDao().upsert(com.gopinath.medreminder.data.db.AppointmentEntity("demo-appt-1", mother.id, "Dr. Anand", "Diabetes review", "City Clinic",
+            today.plusDays(3).atTime(10, 30).atZone(zone).toInstant().toEpochMilli(), 24 * 60, createdAt = now, updatedAt = now))
     }
 }

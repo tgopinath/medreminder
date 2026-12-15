@@ -26,6 +26,10 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -220,6 +224,16 @@ fun ProfileScreen(nav: NavHostController, vm: ProfileViewModel = hiltViewModel()
                 ToggleRow("24-hour time", Icons.Outlined.Schedule, s.use24h) { v -> vm.set { setUse24h(v) } }
                 Divider()
                 ListRow("Default snooze", subtitle = "${s.snoozeMinutes} minutes", leading = Icons.Outlined.Snooze, onClick = { dialog = "snooze" })
+            }
+
+            section("Health records") {
+                ListRow("Health logs", subtitle = "Blood pressure, blood sugar and weight", leading = Icons.Outlined.MonitorHeart, onClick = { nav.navigate(Routes.HEALTH_LOGS) })
+                Divider()
+                ListRow("Mood and symptoms", subtitle = "A diary to share with your doctor", leading = Icons.Outlined.EditNote, onClick = { nav.navigate(Routes.DIARY) })
+                Divider()
+                ListRow("Doctor appointments", subtitle = "With a reminder before each visit", leading = Icons.Outlined.Event, onClick = { nav.navigate(Routes.APPOINTMENTS) })
+                Divider()
+                ListRow("Doctor report (PDF)", subtitle = "Adherence, medicines and health logs. Make it from Dose history", leading = Icons.Outlined.PictureAsPdf, onClick = { nav.navigate(Routes.history()) })
             }
 
             section("Reminders") {

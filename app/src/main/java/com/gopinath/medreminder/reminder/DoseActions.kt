@@ -9,6 +9,7 @@ import com.gopinath.medreminder.data.db.DoseStatus
 import com.gopinath.medreminder.data.db.MedDatabase
 import com.gopinath.medreminder.data.db.StockTransactionEntity
 import com.gopinath.medreminder.data.db.StockTransactionType
+import com.gopinath.medreminder.domain.PrnRules
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,6 +57,39 @@ class DoseActions @Inject constructor(
         return result
     }
 
+    /**
+     * Logs one dose of an as-needed medicine as Taken at [takenAt], deducting stock like any other
+     * dose. Limits are checked by the caller, which asks before logging outside them.
+     */
+    suspend fun logAsNeeded(medicineId: String, actor: String, takenAt: Long = time.now()): DoseActionResult {
+        val now = time.now()
+        return db.withTransaction {
+            val med = db.medicineDao().get(medicineId) ?: return@withTransaction DoseActionResult.NotFound
+            val local = java.time.Instant.ofEpochMilli(takenAt).atZone(time.zone()).toLocalDateTime().withNano(0)
+            val id = "${PrnRules.SCHEDULE_ID}:${med.id}@$local"
+            if (db.doseDao().get(id) != null) return@withTransaction DoseActionResult.AlreadyRecorded
+            val dose = DoseRecordEntity(
+                id = id, medicineId = med.id, scheduleId = PrnRules.SCHEDULE_ID, familyMemberId = med.familyMemberId, scheduledAt = takenAt,
+                localDateTime = local.toString(), dosageQuantity = med.dosageQuantity, status = DoseStatus.TAKEN, actualTakenAt = takenAt,
+                recordedBy = actor, notifiedAt = takenAt, updatedAt = now,
+            )
+            val (deducted, result) = deductStock(dose, now, isCorrection = false)
+            db.doseDao().upsert(dose.copy(stockDeducted = deducted))
+            db.doseDao().insertAudit(DoseAuditEntity(Ids.new(), id, DoseStatus.PENDING, DoseStatus.TAKEN, actor, now, "As needed"))
+            result
+        }
+    }
+
+    /** Takes a dose out of stock. Returns the amount taken and Done, or InsufficientStock when there was less than a dose. */
+    private suspend fun deductStock(d: DoseRecordEntity, now: Long, isCorrection: Boolean): Pair<Double, DoseActionResult> {
+        val inv = db.inventoryDao().forMedicine(d.medicineId) ?: return 0.0 to DoseActionResult.Done
+        val available = inv.currentQuantity.coerceAtLeast(0.0)
+        val take = minOf(available, d.dosageQuantity)
+        db.inventoryDao().upsert(inv.copy(currentQuantity = available - take, updatedAt = now))
+        db.inventoryDao().insertTransaction(StockTransactionEntity(Ids.new(), d.medicineId, if (isCorrection) StockTransactionType.CORRECTION else StockTransactionType.DOSE_TAKEN, -take, now, doseId = d.id))
+        return take to if (available < d.dosageQuantity) DoseActionResult.InsufficientStock(available) else DoseActionResult.Done
+    }
+
     /** Fix a mistaken record from history. Keeps the previous value in the audit trail. */
     suspend fun correct(doseId: String, newStatus: DoseStatus, actor: String, reason: String?, takenAt: Long? = null): DoseActionResult {
         require(newStatus in setOf(DoseStatus.TAKEN, DoseStatus.MISSED, DoseStatus.SKIPPED)) { "Unsupported correction" }
@@ -76,11 +110,8 @@ class DoseActions @Inject constructor(
             val inv = db.inventoryDao().forMedicine(d.medicineId)
             if (inv != null) {
                 if (target == DoseStatus.TAKEN && d.stockDeducted == 0.0) {
-                    val available = inv.currentQuantity.coerceAtLeast(0.0)
-                    val take = minOf(available, d.dosageQuantity)
-                    if (available < d.dosageQuantity) stockResult = DoseActionResult.InsufficientStock(available)
-                    db.inventoryDao().upsert(inv.copy(currentQuantity = available - take, updatedAt = now))
-                    db.inventoryDao().insertTransaction(StockTransactionEntity(Ids.new(), d.medicineId, if (isCorrection) StockTransactionType.CORRECTION else StockTransactionType.DOSE_TAKEN, -take, now, doseId = d.id))
+                    val (take, r) = deductStock(d, now, isCorrection)
+                    stockResult = r
                     deducted = take
                 } else if (target != DoseStatus.TAKEN && d.stockDeducted > 0.0) {
                     db.inventoryDao().upsert(inv.copy(currentQuantity = inv.currentQuantity + d.stockDeducted, updatedAt = now))

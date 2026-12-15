@@ -1,5 +1,6 @@
 package com.gopinath.medreminder.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -64,6 +65,11 @@ data class MedicineEntity(
     val deleted: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** As-needed (PRN): no schedule and no reminders; each dose is logged when it's taken. */
+    @ColumnInfo(defaultValue = "0") val asNeeded: Boolean = false,
+    /** PRN limits copied from the prescription or pack label. Null means no limit is set. */
+    val prnMinGapMinutes: Int? = null,
+    val prnMaxPer24h: Int? = null,
 )
 
 @Entity(

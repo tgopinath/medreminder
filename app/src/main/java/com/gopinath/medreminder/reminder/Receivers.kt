@@ -27,7 +27,7 @@ class DoseAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val doseId = intent.getStringExtra(AndroidAlarmScheduler.EXTRA_DOSE_ID) ?: return
         val kind = runCatching { AlarmKind.valueOf(intent.getStringExtra(AndroidAlarmScheduler.EXTRA_KIND) ?: "DOSE") }.getOrDefault(AlarmKind.DOSE)
-        runAsync { engine.onAlarm(doseId, kind) }
+        runAsync { if (kind == AlarmKind.APPOINTMENT) engine.onAppointmentAlarm(doseId) else engine.onAlarm(doseId, kind) }
     }
 }
 

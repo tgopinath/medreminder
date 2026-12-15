@@ -142,6 +142,10 @@ data class MedicineForm(
     val memberId: String = "",
     val status: MedicineStatus = MedicineStatus.ACTIVE,
     val schedules: List<ScheduleForm> = listOf(ScheduleForm()),
+    /** As needed (PRN): no schedule or reminders; doses are logged when taken. */
+    val asNeeded: Boolean = false,
+    val prnGapHours: String = "",
+    val prnMax: String = "",
     val trackStock: Boolean = true,
     val stock: String = "",
     val threshold: String = "5",
@@ -195,6 +199,7 @@ class AddEditMedicineViewModel @Inject constructor(
                                 (s.intervalHours ?: 8).toString(), (s.intervalDays ?: 2).toString(), Fmt.quantity(s.dosageQuantity), LocalDate.ofEpochDay(s.startDate),
                                 s.endDate?.let(LocalDate::ofEpochDay), s.foodInstruction, s.customInstruction.orEmpty(), s.reminderEnabled)
                         }.ifEmpty { listOf(ScheduleForm(startDate = today)) },
+                        asNeeded = m.asNeeded, prnGapHours = m.prnMinGapMinutes?.let { Fmt.quantity(it / 60.0) }.orEmpty(), prnMax = m.prnMaxPer24h?.toString().orEmpty(),
                         trackStock = d.inventory != null, stock = d.inventory?.let { Fmt.quantity(it.currentQuantity) } ?: "",
                         threshold = d.inventory?.let { Fmt.quantity(it.lowStockThreshold) } ?: "5", expiry = d.inventory?.expiryDate?.let(LocalDate::ofEpochDay), loaded = true,
                     )
@@ -256,7 +261,13 @@ class AddEditMedicineViewModel @Inject constructor(
             if (f.stock.isNotBlank() && (stock == null || stock < 0)) errors["stock"] = "Enter a valid quantity."
             if (threshold == null || threshold < 0) errors["threshold"] = "Enter a valid threshold."
         }
-        val schedules = f.schedules.map { s ->
+        val prnGap = f.prnGapHours.trim().replace(',', '.').ifBlank { null }?.toDoubleOrNull()
+        val prnMax = f.prnMax.trim().ifBlank { null }?.toIntOrNull()
+        if (f.asNeeded) {
+            if (f.prnGapHours.isNotBlank() && (prnGap == null || prnGap <= 0 || prnGap > 72)) errors["prnGap"] = "Enter hours between 0.5 and 72, or leave it blank."
+            if (f.prnMax.isNotBlank() && (prnMax == null || prnMax !in 1..24)) errors["prnMax"] = "Enter a number from 1 to 24, or leave it blank."
+        }
+        val schedules = if (f.asNeeded) f.schedules else f.schedules.map { s ->
             val err = ScheduleValidator.validate(
                 ScheduleDraft(s.type, s.times, s.days, s.intervalHours.toIntOrNull(), s.intervalDays.toIntOrNull(), s.dosage.toDoubleOrNull(),
                     s.startDate.toEpochDay(), s.endDate?.toEpochDay()),
@@ -274,8 +285,10 @@ class AddEditMedicineViewModel @Inject constructor(
             instructions = f.instructions.trim().ifBlank { null }, startDate = f.startDate.toEpochDay(), endDate = f.endDate?.toEpochDay(),
             prescribedBy = f.prescribedBy.trim().ifBlank { null }, notes = f.notes.trim().ifBlank { null }, photoPath = f.photoPath, status = f.status,
             createdAt = if (f.createdAt == 0L) now else f.createdAt, updatedAt = now,
+            asNeeded = f.asNeeded, prnMinGapMinutes = if (f.asNeeded) prnGap?.let { Math.round(it * 60).toInt() } else null, prnMaxPer24h = if (f.asNeeded) prnMax else null,
         )
-        val scheduleEntities = schedules.map { s ->
+        // As-needed medicines keep no schedule, so saving turns any earlier schedule off.
+        val scheduleEntities = if (f.asNeeded) emptyList() else schedules.map { s ->
             MedicineScheduleEntity(
                 id = s.id, medicineId = f.id, scheduleType = s.type, reminderTimes = s.times.sorted().joinToString(","),
                 selectedDays = if (s.type == ScheduleType.SPECIFIC_DAYS) s.days.sorted().joinToString(",") else "",
@@ -377,11 +390,32 @@ fun AddEditMedicineScreen(nav: NavHostController, vm: AddEditMedicineViewModel =
             DateField("End date", f.endDate, { vm.edit { copy(endDate = it) } }, clearable = true, placeholder = "No end date (ongoing)", error = f.errors["endDate"])
 
             SectionHeader("Schedule")
-            f.schedules.forEachIndexed { i, s ->
-                ScheduleEditor(i, s, f.schedules.size > 1, vm.use24h, vm)
-                Spacer(Modifier.height(Space.s + 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Take as needed", style = MaterialTheme.typography.bodyLarge)
+                    Text("No set times or reminders. Log each dose when it's taken.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(f.asNeeded, { v -> vm.edit { copy(asNeeded = v) } })
             }
-            SecondaryButton("Add another reminder schedule", vm::addSchedule, Modifier.fillMaxWidth(), icon = Icons.Filled.Add)
+            Spacer(Modifier.height(Space.s))
+            if (f.asNeeded) {
+                MedCard {
+                    Text("Limits (optional)", style = MaterialTheme.typography.titleSmall)
+                    Text("Copy these from the prescription or the pack label. MedReminder warns you before logging a dose outside them.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(Space.s))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        MedTextField(f.prnGapHours, { v -> vm.edit { copy(prnGapHours = v) } }, "Hours between doses", Modifier.weight(1f), error = f.errors["prnGap"], keyboardType = KeyboardType.Decimal, placeholder = "e.g. 4")
+                        MedTextField(f.prnMax, { v -> vm.edit { copy(prnMax = v) } }, "Most in 24 hours", Modifier.weight(1f), error = f.errors["prnMax"], keyboardType = KeyboardType.Number, placeholder = "e.g. 3")
+                    }
+                }
+            } else {
+                f.schedules.forEachIndexed { i, s ->
+                    ScheduleEditor(i, s, f.schedules.size > 1, vm.use24h, vm)
+                    Spacer(Modifier.height(Space.s + 4.dp))
+                }
+                SecondaryButton("Add another reminder schedule", vm::addSchedule, Modifier.fillMaxWidth(), icon = Icons.Filled.Add)
+            }
 
             SectionHeader("Voice reminder")
             VoiceReminderCard(vm, f.id)

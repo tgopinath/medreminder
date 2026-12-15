@@ -27,4 +27,8 @@ class Converters {
     @TypeConverter fun role(v: String): FamilyRole = enumValueOf(v)
     @TypeConverter fun invitationStatus(v: InvitationStatus): String = v.name
     @TypeConverter fun invitationStatus(v: String): InvitationStatus = enumValueOf(v)
+    @TypeConverter fun healthLogType(v: HealthLogType): String = v.name
+    @TypeConverter fun healthLogType(v: String): HealthLogType = enumValueOf(v)
+    @TypeConverter fun appointmentStatus(v: AppointmentStatus): String = v.name
+    @TypeConverter fun appointmentStatus(v: String): AppointmentStatus = enumValueOf(v)
 }

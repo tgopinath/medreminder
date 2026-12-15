@@ -10,7 +10,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class AlarmKind { DOSE, UPCOMING }
+/** DOSE and UPCOMING alarms carry a dose id; APPOINTMENT alarms carry an appointment id. */
+enum class AlarmKind { DOSE, UPCOMING, APPOINTMENT }
 
 interface AlarmScheduler {
     /** Schedules (or replaces) the alarm for a dose. Returns true if an exact alarm was used. */

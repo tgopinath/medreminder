@@ -43,6 +43,10 @@ import com.gopinath.medreminder.ui.family.FamilyScreen
 import com.gopinath.medreminder.ui.family.InviteScreen
 import com.gopinath.medreminder.ui.history.DoseDetailScreen
 import com.gopinath.medreminder.ui.history.HistoryScreen
+import com.gopinath.medreminder.ui.health.AppointmentEditScreen
+import com.gopinath.medreminder.ui.health.AppointmentsScreen
+import com.gopinath.medreminder.ui.health.DiaryScreen
+import com.gopinath.medreminder.ui.health.HealthLogsScreen
 import com.gopinath.medreminder.ui.home.HomeScreen
 import com.gopinath.medreminder.ui.inventory.InventoryScreen
 import com.gopinath.medreminder.ui.inventory.RefillScreen
@@ -75,6 +79,9 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val PREMIUM = "premium"
     const val FAMILY_ADD = "family/add"
+    const val HEALTH_LOGS = "health"
+    const val DIARY = "diary"
+    const val APPOINTMENTS = "appointments"
 
     fun addMedicine(memberId: String? = null) = "medicine/edit?id=&memberId=${memberId.orEmpty()}"
     fun editMedicine(id: String) = "medicine/edit?id=$id&memberId="
@@ -86,6 +93,7 @@ object Routes {
     fun invite(memberId: String? = null) = "family/invite?memberId=${memberId.orEmpty()}"
     fun history(memberId: String? = null) = "history?memberId=${memberId.orEmpty()}"
     fun legal(doc: String) = "legal/$doc"
+    fun editAppointment(id: String? = null) = "appointment/edit?id=${id.orEmpty()}"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -121,6 +129,7 @@ fun AppRoot(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
                 "history" -> nav.navigate(Routes.history())
                 "inventory" -> nav.navigate(Routes.INVENTORY)
                 "family" -> nav.goTab(Routes.FAMILY)
+                "appointments" -> nav.navigate(Routes.APPOINTMENTS)
                 else -> nav.goTab(Routes.HOME)
             }
         }
@@ -181,6 +190,10 @@ fun AppRoot(deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.PREMIUM) { PremiumScreen(nav) }
             composable("legal/{doc}") { LegalScreen(nav) }
+            composable(Routes.HEALTH_LOGS) { HealthLogsScreen(nav) }
+            composable(Routes.DIARY) { DiaryScreen(nav) }
+            composable(Routes.APPOINTMENTS) { AppointmentsScreen(nav) }
+            composable("appointment/edit?id={id}", arguments = listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) { AppointmentEditScreen(nav) }
         }
     }
 }

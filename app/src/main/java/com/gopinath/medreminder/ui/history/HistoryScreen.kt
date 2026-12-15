@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -96,6 +97,7 @@ data class HistoryUi(
     val f: HistoryFilters = HistoryFilters(), val items: List<DoseItem> = emptyList(), val adherence: Adherence = Adherence(0, 0, 0),
     val members: List<FamilyMemberEntity> = emptyList(), val medicines: List<MedicineWithDetails> = emptyList(), val use24h: Boolean = false,
     val isPremium: Boolean = false, val limited: Boolean = false,
+    val streak: com.gopinath.medreminder.domain.Streak = com.gopinath.medreminder.domain.Streak(0, 0),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,13 +111,18 @@ class HistoryViewModel @Inject constructor(
     val ui = combine(settings.settings, filters) { s, f -> s to f }.flatMapLatest { (s, f) ->
         val earliest = if (s.isPremium) LocalDate.MIN else time.today().minusDays(PlanLimits.FREE_HISTORY_DAYS - 1)
         val from = maxOf(f.from, earliest)
-        combine(doses.itemsBetween(time.startOfDay(from), time.startOfDay(f.to.plusDays(1))), family.members, medicines.medicines) { items, members, meds ->
+        val today = time.today()
+        val streakDoses = doses.observeBetween(time.startOfDay(today.minusDays(400)), time.startOfDay(today.plusDays(1)))
+        combine(doses.itemsBetween(time.startOfDay(from), time.startOfDay(f.to.plusDays(1))), family.members, medicines.medicines, streakDoses) { items, members, meds, all ->
             val now = time.now()
             val past = items.filter { it.dose.scheduledAt <= now }
             val filtered = past.filter {
                 (f.memberId == null || it.dose.familyMemberId == f.memberId) && (f.medicineId == null || it.dose.medicineId == f.medicineId) && (f.status == null || it.dose.status == f.status)
             }.sortedByDescending { it.dose.scheduledAt }
-            HistoryUi(f, filtered, AdherenceCalculator.calculate(filtered.map { it.dose }, now), members, meds, s.use24h, s.isPremium, limited = from != f.from)
+            val streak = com.gopinath.medreminder.domain.StreakCalculator.calculate(
+                all.filter { (f.memberId == null || it.familyMemberId == f.memberId) && (f.medicineId == null || it.medicineId == f.medicineId) }, today, time.zone(),
+            )
+            HistoryUi(f, filtered, AdherenceCalculator.calculate(filtered.map { it.dose }, now), members, meds, s.use24h, s.isPremium, limited = from != f.from, streak = streak)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HistoryUi())
 
@@ -133,6 +140,9 @@ class HistoryViewModel @Inject constructor(
     }
     fun set(block: HistoryFilters.() -> HistoryFilters) = filters.update(block)
 
+    /** PDF for the doctor, for the chosen profile (or everyone) and date range. Medicine filter doesn't apply. */
+    suspend fun exportPdf(uri: android.net.Uri) { val f = filters.value; exporter.exportDoctorPdf(uri, f.memberId, f.from, f.to) }
+
     suspend fun exportCsv(uri: android.net.Uri) { val f = filters.value; exporter.exportHistoryCsv(uri, time.startOfDay(f.from), time.startOfDay(f.to.plusDays(1))) }
 
     /** Plain-text summary; medicine names are included only if the user chooses. */
@@ -141,6 +151,7 @@ class HistoryViewModel @Inject constructor(
         val who = u.members.firstOrNull { it.id == u.f.memberId }?.name ?: "Everyone"
         val sb = StringBuilder("MedReminder adherence report\n$who · ${Fmt.date(u.f.from)} – ${Fmt.date(u.f.to)}\n\n")
         sb.append("Adherence: ${u.adherence.percent?.let { "$it%" } ?: "—"} (${u.adherence.taken} taken, ${u.adherence.missed} missed, ${u.adherence.skipped} skipped)\n")
+        sb.append("Streak: ${u.streak.current} days with every dose taken (best ${u.streak.best})\n")
         if (includeNames) {
             sb.append('\n')
             u.items.groupBy { it.medicineName }.forEach { (name, list) ->
@@ -161,6 +172,9 @@ fun HistoryScreen(nav: NavHostController, vm: HistoryViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var shareDialog by remember { mutableStateOf(false) }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) scope.launch { runCatching { vm.exportPdf(uri) }.onSuccess { snackbar.showSnackbar("Doctor report saved") }.onFailure { snackbar.showSnackbar("Couldn't make the report: ${it.message}") } }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch { runCatching { vm.exportCsv(uri) }.onSuccess { snackbar.showSnackbar("History exported") }.onFailure { snackbar.showSnackbar("Export failed: ${it.message}") } }
     }
@@ -168,6 +182,7 @@ fun HistoryScreen(nav: NavHostController, vm: HistoryViewModel = hiltViewModel()
         topBar = {
             MedTopBar("Dose history", onBack = { nav.popBackStack() }, actions = {
                 IconButton(onClick = { shareDialog = true }) { Icon(Icons.Outlined.Share, "Share adherence report") }
+                IconButton(onClick = { if (ui.isPremium) pdfLauncher.launch("medreminder-doctor-report.pdf") else nav.navigate(Routes.PREMIUM) }) { Icon(Icons.Outlined.PictureAsPdf, "Doctor report (PDF)") }
                 IconButton(onClick = { if (ui.isPremium) exportLauncher.launch("medreminder-history.csv") else nav.navigate(Routes.PREMIUM) }) { Icon(Icons.Outlined.FileDownload, "Export history") }
             })
         },
@@ -205,7 +220,7 @@ fun HistoryScreen(nav: NavHostController, vm: HistoryViewModel = hiltViewModel()
             }
             item {
                 Spacer(Modifier.height(Space.m))
-                AdherenceCard(ui.adherence)
+                AdherenceCard(ui.adherence, ui.streak)
                 Spacer(Modifier.height(Space.s))
             }
             if (ui.items.isEmpty()) item { EmptyState(Icons.Outlined.History, "No doses in this range", "Try a wider date range or different filters.") }
@@ -242,7 +257,7 @@ fun HistoryScreen(nav: NavHostController, vm: HistoryViewModel = hiltViewModel()
 }
 
 @Composable
-private fun AdherenceCard(a: Adherence) {
+private fun AdherenceCard(a: Adherence, streak: com.gopinath.medreminder.domain.Streak) {
     val c = LocalStatusColors.current
     MedCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,6 +274,8 @@ private fun AdherenceCard(a: Adherence) {
         Spacer(Modifier.height(Space.s))
         ProgressBar((a.percent ?: 0) / 100f)
         Spacer(Modifier.height(Space.xs))
-        Text("Counts only doses that were due. Upcoming, pending and cancelled doses are excluded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Streak: ${streak.current} day${if (streak.current == 1) "" else "s"} in a row with every dose taken · Best ${streak.best}", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(Space.xs))
+        Text("Counts only doses that were due. Upcoming, pending, cancelled and as-needed doses are excluded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

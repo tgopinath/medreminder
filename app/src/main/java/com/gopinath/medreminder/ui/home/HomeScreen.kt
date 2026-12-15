@@ -29,6 +29,11 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -133,6 +138,8 @@ data class HomeUi(
     /** Shown only when some active medicine is scheduled around meals. */
     val hasMealSchedules: Boolean = false,
     val mealsLogged: Map<Meal, Long> = emptyMap(),
+    /** Days in a row with every scheduled dose taken, across all profiles on this phone. */
+    val streak: com.gopinath.medreminder.domain.Streak = com.gopinath.medreminder.domain.Streak(0, 0),
 )
 
 @HiltViewModel
@@ -156,10 +163,17 @@ class HomeViewModel @Inject constructor(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val todayDoses = ticker.map { time.today() }.distinctUntilChanged().flatMapLatest { doses.itemsForDay(it) }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val streak = ticker.map { time.today() }.distinctUntilChanged().flatMapLatest { day ->
+        doses.observeBetween(time.startOfDay(day.minusDays(STREAK_LOOKBACK_DAYS)), time.startOfDay(day.plusDays(1)))
+            .map { com.gopinath.medreminder.domain.StreakCalculator.calculate(it, day, time.zone()) }
+    }
+
     val ui = combine(
         todayDoses, medicines.medicines, family.members,
         combine(notifications.unreadCount, settings.settings, session.user, ticker) { a, b, c, d -> Quad(a, b, c, d) },
-    ) { today, meds, members, (unread, s, user, now) ->
+        streak,
+    ) { today, meds, members, (unread, s, user, now), streak ->
         val zone = time.zone()
         val date = time.today()
         val open = today.filter { it.dose.status.isOpen }
@@ -192,6 +206,7 @@ class HomeViewModel @Inject constructor(
                     m.schedules.any { it.isActive && it.scheduleType == com.gopinath.medreminder.data.db.ScheduleType.AROUND_MEALS }
             },
             mealsLogged = s.mealsLoggedOn(date.toEpochDay()),
+            streak = streak,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUi())
 
@@ -217,13 +232,16 @@ class HomeViewModel @Inject constructor(
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    private companion object { const val STREAK_LOOKBACK_DAYS = 400L }
 }
 
 @Composable
-fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel(), prn: com.gopinath.medreminder.ui.medicines.AsNeededViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { prn.messages.collect { snackbar.showSnackbar(it) } }
     val (notifGranted, requestNotif) = rememberNotificationPermission()
     LaunchedEffect(Unit) { if (!notifGranted) requestNotif() }
     val zoned = Instant.ofEpochMilli(ui.now).atZone(java.time.ZoneId.systemDefault())
@@ -265,6 +283,10 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
                     StatTile("Missed", ui.overview.missed.toString(), c.danger, Modifier.weight(1f))
                 }
             }
+            if (ui.streak.best > 0) item {
+                Spacer(Modifier.height(Space.s))
+                StreakRow(ui.streak)
+            }
 
             item { SectionHeader("Next medicine") }
             item {
@@ -282,6 +304,10 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
                         }
                     }
                 }
+            }
+
+            item {
+                com.gopinath.medreminder.ui.medicines.AsNeededList(prn, onOpen = { nav.navigate(Routes.medicine(it)) }) { SectionHeader("As needed") }
             }
 
             if (ui.hasMealSchedules) {
@@ -329,7 +355,33 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
                         QuickAction("Add family member", Icons.Outlined.PersonAdd, Modifier.weight(1f)) { nav.navigate(Routes.FAMILY_ADD) }
                         QuickAction("Full schedule", Icons.Outlined.CalendarMonth, Modifier.weight(1f)) { nav.goTab(Routes.SCHEDULE) }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        QuickAction("Health logs", Icons.Outlined.MonitorHeart, Modifier.weight(1f)) { nav.navigate(Routes.HEALTH_LOGS) }
+                        QuickAction("Mood and symptoms", Icons.Outlined.EditNote, Modifier.weight(1f)) { nav.navigate(Routes.DIARY) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        QuickAction("Appointments", Icons.Outlined.Event, Modifier.weight(1f)) { nav.navigate(Routes.APPOINTMENTS) }
+                        QuickAction("Doctor report", Icons.Outlined.PictureAsPdf, Modifier.weight(1f)) { nav.navigate(Routes.history()) }
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakRow(streak: com.gopinath.medreminder.domain.Streak) {
+    MedCard(contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.s + 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.EmojiEvents, null, tint = LocalStatusColors.current.success, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(Space.m))
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(
+                    if (streak.current == 0) "Start a new streak today" else "${streak.current}-day streak",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text("Days in a row with every dose taken · Best ${streak.best} day${if (streak.best == 1) "" else "s"}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

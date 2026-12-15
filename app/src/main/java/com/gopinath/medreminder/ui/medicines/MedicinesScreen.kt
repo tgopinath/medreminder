@@ -74,21 +74,8 @@ class MedicinesViewModel @Inject constructor(repo: MedicineRepository, family: F
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MedicinesUi())
 }
 
-fun scheduleSummary(m: MedicineWithDetails, use24h: Boolean): String {
-    val active = m.schedules.filter { it.isActive }
-    if (active.isEmpty()) return "No schedule"
-    return active.joinToString(" + ") { s ->
-        val times = ScheduleGenerator.parseTimes(s.reminderTimes).joinToString(", ") { Fmt.time(it, use24h) }
-        when (s.scheduleType) {
-            com.gopinath.medreminder.data.db.ScheduleType.EVERY_X_HOURS -> "Every ${s.intervalHours}h from $times"
-            com.gopinath.medreminder.data.db.ScheduleType.EVERY_X_DAYS -> "Every ${s.intervalDays} days · $times"
-            com.gopinath.medreminder.data.db.ScheduleType.SPECIFIC_DAYS -> ScheduleGenerator.parseDays(s.selectedDays).sorted().joinToString("/") { it.name.take(3).lowercase().replaceFirstChar(Char::uppercase) } + " · $times"
-            com.gopinath.medreminder.data.db.ScheduleType.AROUND_MEALS -> com.gopinath.medreminder.domain.MealAnchor.parseAll(s.reminderTimes).joinToString(", ") { it.label }.replaceFirstChar(Char::uppercase)
-            com.gopinath.medreminder.data.db.ScheduleType.ONE_TIME -> "Once on ${Fmt.date(s.startDate)} · $times"
-            else -> "${s.scheduleType.label} · $times"
-        }
-    }
-}
+fun scheduleSummary(m: MedicineWithDetails, use24h: Boolean): String =
+    com.gopinath.medreminder.domain.ScheduleText.describe(m.medicine, m.schedules, use24h)
 
 @Composable
 fun MedicinesScreen(nav: NavHostController, vm: MedicinesViewModel = hiltViewModel()) {

@@ -125,6 +125,11 @@ fun MedicineDetailScreen(nav: NavHostController, vm: MedicineDetailViewModel = h
                 m.medicine.genericName?.let { KeyValue("Generic name", it) }
                 m.medicine.prescribedBy?.let { KeyValue("Prescribed by", it) }
             }
+            if (m.medicine.asNeeded) {
+                val prn: AsNeededViewModel = hiltViewModel()
+                LaunchedEffect(Unit) { prn.messages.collect { snackbar.showSnackbar(it) } }
+                AsNeededList(prn, onOpen = {}, medicineId = m.medicine.id) { SectionHeader("As needed") }
+            }
             SectionHeader("Schedule")
             MedCard {
                 val active = m.schedules.filter { it.isActive }
@@ -135,7 +140,7 @@ fun MedicineDetailScreen(nav: NavHostController, vm: MedicineDetailViewModel = h
                 val food = active.map { it.foodInstruction }.filter { it != FoodInstruction.NONE }.distinct()
                 KeyValue("Food", food.joinToString { it.label }.ifBlank { "Any time" })
                 active.mapNotNull { it.customInstruction }.distinct().forEach { KeyValue("Instruction", it) }
-                KeyValue("Reminders", if (active.any { it.reminderEnabled }) "On" else "Off")
+                KeyValue("Reminders", if (m.medicine.asNeeded) "None (as needed)" else if (active.any { it.reminderEnabled }) "On" else "Off")
             }
             val info = m.stockInfo(s.refillAlertDays, vm.time.today(), vm.time.zone())
             if (m.inventory != null && info != null) {

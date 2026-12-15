@@ -77,6 +77,7 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
             NotificationChannel(CH_MISSED, "Missed doses", NotificationManager.IMPORTANCE_DEFAULT).apply { group = GROUP },
             NotificationChannel(CH_STOCK, "Stock, refill & expiry", NotificationManager.IMPORTANCE_DEFAULT).apply { group = GROUP },
             NotificationChannel(CH_FAMILY, "Family activity", NotificationManager.IMPORTANCE_LOW).apply { group = GROUP },
+            NotificationChannel(CH_APPOINTMENTS, "Doctor appointments", NotificationManager.IMPORTANCE_HIGH).apply { group = GROUP; description = "Reminders before a doctor appointment" },
         )
         sys.createNotificationChannels(channels)
     }
@@ -119,11 +120,21 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
             .setWhen(d.scheduledAt)
             .setShowWhen(true)
             .setContentIntent(if (fullScreen) alarmScreenIntent(d.id) else openDoseIntent(d.id))
-            .addAction(0, "Taken", actionIntent(d.id, DoseActionReceiver.ACTION_TAKEN))
-            .addAction(0, "Snooze 10 min", actionIntent(d.id, DoseActionReceiver.ACTION_SNOOZE_10))
+        val taken = action("Taken", d.id, DoseActionReceiver.ACTION_TAKEN)
+        val snooze10 = action("Snooze 10 min", d.id, DoseActionReceiver.ACTION_SNOOZE_10)
+        builder.addAction(taken).addAction(snooze10)
         if (fullScreen) builder.setFullScreenIntent(alarmScreenIntent(d.id), true)
-            .addAction(0, "Stop ringing", actionIntent(d.id, DoseActionReceiver.ACTION_SILENCE))
-        else builder.addAction(0, "Snooze 15 min", actionIntent(d.id, DoseActionReceiver.ACTION_SNOOZE_15))
+            .addAction(action("Stop ringing", d.id, DoseActionReceiver.ACTION_SILENCE))
+        else builder.addAction(action("Snooze 15 min", d.id, DoseActionReceiver.ACTION_SNOOZE_15))
+        // Wear OS: the bridged copy gets Taken and Snooze as watch actions that work without opening the phone,
+        // and dismissing it on one device dismisses it on the other.
+        builder.extend(
+            NotificationCompat.WearableExtender()
+                .addAction(taken)
+                .addAction(snooze10)
+                .setHintContentIntentLaunchesActivity(true)
+                .setDismissalId("dose-${d.id}"),
+        )
         if (settings.hideNamesOnLockScreen) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             builder.setPublicVersion(
@@ -185,7 +196,7 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentIntent(openRouteIntent(if (channel == CH_FAMILY) "family" else "inventory"))
+            .setContentIntent(openRouteIntent(when (channel) { CH_FAMILY -> "family"; CH_APPOINTMENTS -> "appointments"; else -> "inventory" }))
             .setAutoCancel(true)
             .build()
         nm.notify(notificationId(key), n)
@@ -196,6 +207,12 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
         nm.cancel(notificationId(doseId))
         nm.cancel(notificationId("upcoming-$doseId"))
     }
+
+    /** A notification button handled in the background (no screen opens), so it also works from a watch. */
+    private fun action(title: String, doseId: String, action: String): NotificationCompat.Action =
+        NotificationCompat.Action.Builder(R.drawable.ic_notification, title, actionIntent(doseId, action))
+            .setShowsUserInterface(false)
+            .build()
 
     private fun actionIntent(doseId: String, action: String): PendingIntent {
         val i = Intent(context, DoseActionReceiver::class.java).apply {
@@ -240,6 +257,7 @@ class AndroidDoseNotifier @Inject constructor(@ApplicationContext private val co
         const val CH_MISSED = "missed_doses"
         const val CH_STOCK = "stock_alerts"
         const val CH_FAMILY = "family_activity"
+        const val CH_APPOINTMENTS = "appointments"
         const val ID_MISSED = 2
         fun doseChannelId(s: AppSettings) = "dose_reminders_${if (s.notificationSound) "s" else "q"}${if (s.vibration) "v" else "n"}"
         fun notificationId(key: String) = key.hashCode().let { if (it == ID_MISSED) it + 1 else it }

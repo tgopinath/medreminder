@@ -32,7 +32,8 @@ class DataExporter @Inject constructor(@ApplicationContext private val context: 
             put("medicines", JsonArray(db.medicineDao().getAllIncludingDeleted().map { m ->
                 obj(listOf("id" to m.id, "familyMemberId" to m.familyMemberId, "name" to m.medicineName, "genericName" to m.genericName, "type" to m.medicineType, "strength" to m.strength,
                     "dosage" to m.dosageQuantity, "unit" to m.dosageUnit, "instructions" to m.instructions, "startDate" to m.startDate, "endDate" to m.endDate,
-                    "prescribedBy" to m.prescribedBy, "notes" to m.notes, "status" to m.status, "deleted" to m.deleted))
+                    "prescribedBy" to m.prescribedBy, "notes" to m.notes, "status" to m.status, "deleted" to m.deleted,
+                    "asNeeded" to m.asNeeded, "prnMinGapMinutes" to m.prnMinGapMinutes, "prnMaxPer24h" to m.prnMaxPer24h))
             }))
             put("schedules", JsonArray(db.scheduleDao().getAll().map { s ->
                 obj(listOf("id" to s.id, "medicineId" to s.medicineId, "type" to s.scheduleType, "times" to s.reminderTimes, "days" to s.selectedDays, "intervalHours" to s.intervalHours,
@@ -43,6 +44,17 @@ class DataExporter @Inject constructor(@ApplicationContext private val context: 
                     "takenAt" to d.actualTakenAt?.let { Instant.ofEpochMilli(it).toString() }, "recordedBy" to d.recordedBy))
             }))
             put("inventory", JsonArray(db.inventoryDao().getAll().map { i -> obj(listOf("medicineId" to i.medicineId, "quantity" to i.currentQuantity, "unit" to i.unit, "expiryDate" to i.expiryDate, "batch" to i.batchNumber)) }))
+            put("healthLogs", JsonArray(db.healthDao().getAll().map { l ->
+                obj(listOf("id" to l.id, "familyMemberId" to l.familyMemberId, "type" to l.type, "measuredAt" to Instant.ofEpochMilli(l.measuredAt).toString(),
+                    "value1" to l.value1, "value2" to l.value2, "value3" to l.value3, "context" to l.context, "notes" to l.notes))
+            }))
+            put("diary", JsonArray(db.healthDao().getAllDiary().map { e ->
+                obj(listOf("id" to e.id, "familyMemberId" to e.familyMemberId, "entryAt" to Instant.ofEpochMilli(e.entryAt).toString(), "mood" to e.mood, "symptoms" to e.symptoms, "notes" to e.notes))
+            }))
+            put("appointments", JsonArray(db.appointmentDao().getAll().map { a ->
+                obj(listOf("id" to a.id, "familyMemberId" to a.familyMemberId, "doctor" to a.doctorName, "reason" to a.reason, "place" to a.place,
+                    "startsAt" to Instant.ofEpochMilli(a.startsAt).toString(), "remindMinutesBefore" to a.remindMinutesBefore, "status" to a.status, "notes" to a.notes))
+            }))
         }
         write(uri, Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), root))
     }
@@ -61,6 +73,31 @@ class DataExporter @Inject constructor(@ApplicationContext private val context: 
             sb.append(row.joinToString(",") { "\"" + it.replace("\"", "\"\"") + "\"" }).append('\n')
         }
         write(uri, sb.toString())
+    }
+
+    /**
+     * Doctor report as a PDF: adherence, current medicines, as-needed use, health logs, diary and
+     * upcoming appointments for one profile (or everyone) over [from]..[to].
+     */
+    suspend fun exportDoctorPdf(uri: Uri, memberId: String?, from: java.time.LocalDate, to: java.time.LocalDate) {
+        val zone = time.zone()
+        val members = db.familyDao().getAll().filter { memberId == null || it.id == memberId }
+        val meds = db.medicineDao().getAllIncludingDeleted()
+        val schedules = db.scheduleDao().getAll().filter { it.isActive }.groupBy { it.medicineId }
+        val reportMembers = members.map { m ->
+            com.gopinath.medreminder.domain.ReportMember(m, meds.filter { it.familyMemberId == m.id }.map { it to schedules[it.id].orEmpty() })
+        }
+        val start = time.startOfDay(from)
+        val end = time.startOfDay(to.plusDays(1))
+        val model = com.gopinath.medreminder.domain.DoctorReportBuilder.build(
+            members = reportMembers, from = from, to = to,
+            // Streaks look back further than the report period.
+            doses = db.doseDao().between(minOf(start, time.startOfDay(to.minusDays(365))), end),
+            logs = db.healthDao().between(start, end), diary = db.healthDao().diaryBetween(start, end),
+            appointments = db.appointmentDao().getAll(), now = time.now(), zone = zone,
+            scheduleText = { m, s -> com.gopinath.medreminder.domain.ScheduleText.describe(m, s, use24h = true) },
+        )
+        context.contentResolver.openOutputStream(uri, "wt")?.use { DoctorReportPdf.write(model, it) } ?: error("Couldn't open the file for writing.")
     }
 
     private fun write(uri: Uri, text: String) {

@@ -88,6 +88,12 @@ interface DoseDao {
     @Query("SELECT * FROM dose_records WHERE medicineId = :medicineId AND status IN ('PENDING','SNOOZED') AND scheduledAt > :after") suspend fun futureOpenForMedicine(medicineId: String, after: Long): List<DoseRecordEntity>
     @Query("SELECT * FROM dose_records WHERE updatedAt > :since") suspend fun changedSince(since: Long): List<DoseRecordEntity>
     @Query("SELECT * FROM dose_records WHERE scheduledAt >= :from AND scheduledAt < :to") suspend fun between(from: Long, to: Long): List<DoseRecordEntity>
+    @Query("SELECT * FROM dose_records WHERE scheduledAt >= :from AND scheduledAt < :to") fun observeBetween(from: Long, to: Long): Flow<List<DoseRecordEntity>>
+    /** As-needed doses taken since [since], newest first. */
+    @Query("SELECT * FROM dose_records WHERE scheduleId = 'prn' AND status = 'TAKEN' AND scheduledAt >= :since ORDER BY scheduledAt DESC")
+    fun observePrnTakenSince(since: Long): Flow<List<DoseRecordEntity>>
+    @Query("SELECT * FROM dose_records WHERE medicineId = :medicineId AND scheduleId = 'prn' AND status = 'TAKEN' AND scheduledAt >= :since ORDER BY scheduledAt DESC")
+    suspend fun prnTakenSince(medicineId: String, since: Long): List<DoseRecordEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertIgnore(doses: List<DoseRecordEntity>): List<Long>
     @Upsert suspend fun upsert(dose: DoseRecordEntity)
@@ -129,4 +135,33 @@ interface InvitationDao {
     @Query("SELECT * FROM family_invitations ORDER BY createdAt DESC") fun observeAll(): Flow<List<FamilyInvitationEntity>>
     @Query("SELECT * FROM family_invitations WHERE status = 'PENDING'") suspend fun pending(): List<FamilyInvitationEntity>
     @Upsert suspend fun upsert(inv: FamilyInvitationEntity)
+}
+
+@Dao
+interface HealthDao {
+    @Query("SELECT * FROM health_logs WHERE familyMemberId = :memberId AND type = :type ORDER BY measuredAt DESC")
+    fun observe(memberId: String, type: HealthLogType): Flow<List<HealthLogEntity>>
+    @Query("SELECT * FROM health_logs WHERE measuredAt >= :from AND measuredAt < :to ORDER BY measuredAt")
+    suspend fun between(from: Long, to: Long): List<HealthLogEntity>
+    @Query("SELECT * FROM health_logs ORDER BY measuredAt") suspend fun getAll(): List<HealthLogEntity>
+    @Upsert suspend fun upsert(log: HealthLogEntity)
+    @Query("DELETE FROM health_logs WHERE id = :id") suspend fun delete(id: String)
+
+    @Query("SELECT * FROM diary_entries WHERE familyMemberId = :memberId ORDER BY entryAt DESC")
+    fun observeDiary(memberId: String): Flow<List<DiaryEntryEntity>>
+    @Query("SELECT * FROM diary_entries WHERE entryAt >= :from AND entryAt < :to ORDER BY entryAt")
+    suspend fun diaryBetween(from: Long, to: Long): List<DiaryEntryEntity>
+    @Query("SELECT * FROM diary_entries ORDER BY entryAt") suspend fun getAllDiary(): List<DiaryEntryEntity>
+    @Upsert suspend fun upsertDiary(entry: DiaryEntryEntity)
+    @Query("DELETE FROM diary_entries WHERE id = :id") suspend fun deleteDiary(id: String)
+}
+
+@Dao
+interface AppointmentDao {
+    @Query("SELECT * FROM appointments ORDER BY startsAt") fun observeAll(): Flow<List<AppointmentEntity>>
+    @Query("SELECT * FROM appointments WHERE id = :id") suspend fun get(id: String): AppointmentEntity?
+    @Query("SELECT * FROM appointments ORDER BY startsAt") suspend fun getAll(): List<AppointmentEntity>
+    @Query("SELECT * FROM appointments WHERE status = 'UPCOMING' AND startsAt > :now ORDER BY startsAt") suspend fun upcoming(now: Long): List<AppointmentEntity>
+    @Upsert suspend fun upsert(appointment: AppointmentEntity)
+    @Query("DELETE FROM appointments WHERE id = :id") suspend fun delete(id: String)
 }

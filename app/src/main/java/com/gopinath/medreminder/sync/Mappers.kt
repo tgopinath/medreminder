@@ -38,6 +38,7 @@ object Mappers {
         "medicineType" to m.medicineType.name, "strength" to m.strength, "dosageQuantity" to m.dosageQuantity, "dosageUnit" to m.dosageUnit.name,
         "instructions" to m.instructions, "startDate" to m.startDate, "endDate" to m.endDate, "prescribedBy" to m.prescribedBy, "notes" to m.notes,
         "status" to m.status.name, "deleted" to m.deleted, "createdAt" to m.createdAt, "updatedAt" to m.updatedAt,
+        "asNeeded" to m.asNeeded, "prnMinGapMinutes" to m.prnMinGapMinutes, "prnMaxPer24h" to m.prnMaxPer24h,
     )
     fun medicine(d: Map<String, Any?>) = MedicineEntity(
         id = d.str("id")!!, familyMemberId = d.str("familyMemberId")!!, medicineName = d.str("medicineName") ?: "", genericName = d.str("genericName"),
@@ -45,6 +46,7 @@ object Mappers {
         dosageQuantity = d.dbl("dosageQuantity") ?: 1.0, dosageUnit = d.enum("dosageUnit", DosageUnit.OTHER), instructions = d.str("instructions"),
         startDate = d.long("startDate") ?: 0, endDate = d.long("endDate"), prescribedBy = d.str("prescribedBy"), notes = d.str("notes"),
         status = d.enum("status", MedicineStatus.ACTIVE), deleted = d.bool("deleted") ?: false, createdAt = d.long("createdAt") ?: 0, updatedAt = d.long("updatedAt") ?: 0,
+        asNeeded = d.bool("asNeeded") ?: false, prnMinGapMinutes = d.long("prnMinGapMinutes")?.toInt(), prnMaxPer24h = d.long("prnMaxPer24h")?.toInt(),
     )
 
     fun schedule(s: MedicineScheduleEntity) = mapOf(

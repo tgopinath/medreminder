@@ -45,7 +45,7 @@ enum class StockTransactionType(val label: String) { INITIAL("Initial stock"), D
 
 enum class NotificationType(val label: String) {
     MEDICINE_REMINDER("Medicine reminders"), UPCOMING_DOSE("Upcoming doses"), MISSED_DOSE("Missed doses"), LOW_STOCK("Low stock"),
-    REFILL_ALERT("Refill alerts"), EXPIRY_ALERT("Expiry alerts"), FAMILY_ACTIVITY("Family activity")
+    REFILL_ALERT("Refill alerts"), EXPIRY_ALERT("Expiry alerts"), FAMILY_ACTIVITY("Family activity"), APPOINTMENT("Appointments")
 }
 
 enum class FamilyRole(val label: String, val description: String) {
@@ -55,3 +55,11 @@ enum class FamilyRole(val label: String, val description: String) {
 }
 
 enum class InvitationStatus { PENDING, ACCEPTED, DECLINED, REVOKED }
+
+enum class HealthLogType(val label: String, val unit: String) {
+    BLOOD_PRESSURE("Blood pressure", "mmHg"), BLOOD_SUGAR("Blood sugar", "mg/dL"), WEIGHT("Weight", "kg")
+}
+
+enum class SugarContext(val label: String) { FASTING("Fasting"), AFTER_FOOD("After food"), RANDOM("Random") }
+
+enum class AppointmentStatus(val label: String) { UPCOMING("Upcoming"), DONE("Done"), CANCELLED("Cancelled") }

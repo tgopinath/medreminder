@@ -66,7 +66,7 @@ class ReminderEngine @Inject constructor(
         val wanted = HashMap<String, DoseRecordEntity>()
         for (sch in schedules) {
             val med = medicines[sch.medicineId] ?: continue
-            if (!sch.isActive || med.deleted || med.status != MedicineStatus.ACTIVE) continue
+            if (!sch.isActive || med.deleted || med.status != MedicineStatus.ACTIVE || med.asNeeded) continue
             ScheduleGenerator.generate(med, sch, today, today.plusDays(HORIZON_DAYS), zone, s.meals)
                 .filter { it.instantMillis > now }
                 .forEach { o ->
@@ -149,6 +149,8 @@ class ReminderEngine @Inject constructor(
             }
         }
 
+        reconcileAppointments(now, s)
+
         db.notificationDao().deleteOlderThan(now - 90L * 24 * 3_600_000L)
         ReconcileReport(created.coerceAtLeast(0), obsolete.size, retimed, newlyMissed.size, scheduled, alarms.canScheduleExact())
     }
@@ -170,6 +172,42 @@ class ReminderEngine @Inject constructor(
             NotificationEntity("reminder-${d.id}-${effective}", db.userDao().get()?.id ?: "", d.familyMemberId, d.medicineId, NotificationType.MEDICINE_REMINDER,
                 "Medicine time: ${item.medicineName}", "${Fmt.dose(d.dosageQuantity, item.dosageUnit)} for ${item.memberName} at ${Fmt.time(d.scheduledAt, s.use24h)}", time.now()),
         )
+    }
+
+    /** Arms appointment reminders due within the alarm window; shows any that were missed while the phone was off. */
+    private suspend fun reconcileAppointments(now: Long, s: com.gopinath.medreminder.data.prefs.AppSettings) {
+        for (a in db.appointmentDao().upcoming(now)) {
+            val at = a.remindAt ?: continue
+            if (a.notifiedAt != null) continue
+            when {
+                at > now && at <= now + ALARM_WINDOW_MS -> arm(a.id, at, AlarmKind.APPOINTMENT)
+                at <= now -> showAppointment(a, s)
+            }
+        }
+    }
+
+    suspend fun onAppointmentAlarm(appointmentId: String) {
+        val a = db.appointmentDao().get(appointmentId) ?: return
+        armed.remove("$appointmentId|${AlarmKind.APPOINTMENT}")
+        if (a.status != com.gopinath.medreminder.data.db.AppointmentStatus.UPCOMING || a.notifiedAt != null || a.startsAt <= time.now()) return
+        showAppointment(a, settings.current())
+    }
+
+    private suspend fun showAppointment(a: com.gopinath.medreminder.data.db.AppointmentEntity, s: com.gopinath.medreminder.data.prefs.AppSettings) {
+        val now = time.now()
+        val who = db.familyDao().get(a.familyMemberId)?.name
+        val whenText = "${if (time.zoned(a.startsAt).toLocalDate() == time.today()) "Today" else Fmt.dateOfMillis(a.startsAt, time.zone())} at ${Fmt.time(a.startsAt, s.use24h, time.zone())}"
+        val title = "Appointment: ${a.doctorName}"
+        val body = listOfNotNull(whenText, a.place, who?.let { "For $it" }).joinToString(" · ")
+        db.appointmentDao().upsert(a.copy(notifiedAt = now))
+        db.notificationDao().insert(NotificationEntity("appt-${a.id}-${a.startsAt}", db.userDao().get()?.id ?: "", a.familyMemberId, null, NotificationType.APPOINTMENT, title, body, now))
+        notifier.showAlert("appt-${a.id}", AndroidDoseNotifier.CH_APPOINTMENTS, if (s.hideNamesOnLockScreen) "Doctor appointment" else title, body, s)
+    }
+
+    /** Cancels an appointment's reminder (after an edit, cancel or delete). */
+    fun cancelAppointment(appointmentId: String) {
+        armed.remove("$appointmentId|${AlarmKind.APPOINTMENT}")
+        alarms.cancel(appointmentId, AlarmKind.APPOINTMENT)
     }
 
     fun armSnooze(doseId: String, until: Long) { arm(doseId, until, AlarmKind.DOSE) }

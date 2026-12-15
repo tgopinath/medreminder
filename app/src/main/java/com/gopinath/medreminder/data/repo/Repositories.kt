@@ -155,6 +155,8 @@ class DoseRepository @Inject constructor(private val db: MedDatabase, private va
     fun audit(id: String) = db.doseDao().observeAudit(id)
     fun missedForMember(memberId: String, limit: Int = 20) = db.doseDao().observeMissedForMember(memberId, limit)
     suspend fun between(from: Long, to: Long): List<DoseRecordEntity> = db.doseDao().between(from, to)
+    fun observeBetween(from: Long, to: Long): Flow<List<DoseRecordEntity>> = db.doseDao().observeBetween(from, to)
+    fun prnTakenSince(since: Long): Flow<List<DoseRecordEntity>> = db.doseDao().observePrnTakenSince(since)
 }
 
 @Singleton

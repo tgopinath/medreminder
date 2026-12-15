@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.Inventory2
@@ -75,6 +76,7 @@ private fun icon(t: NotificationType) = when (t) {
     NotificationType.MISSED_DOSE -> Icons.Outlined.EventBusy; NotificationType.LOW_STOCK -> Icons.Outlined.Inventory2
     NotificationType.REFILL_ALERT -> Icons.Outlined.ShoppingCart; NotificationType.EXPIRY_ALERT -> Icons.Outlined.WarningAmber
     NotificationType.FAMILY_ACTIVITY -> Icons.Outlined.FamilyRestroom
+    NotificationType.APPOINTMENT -> Icons.Outlined.Event
 }
 
 @Composable
@@ -100,6 +102,7 @@ fun NotificationsScreen(nav: NavHostController, vm: NotificationsViewModel = hil
                     when (n.notificationType) {
                         NotificationType.LOW_STOCK, NotificationType.REFILL_ALERT, NotificationType.EXPIRY_ALERT -> n.medicineId?.let { nav.navigate(Routes.refill(it)) }
                         NotificationType.FAMILY_ACTIVITY -> n.familyMemberId?.let { nav.navigate(Routes.familyMember(it)) }
+                        NotificationType.APPOINTMENT -> nav.navigate(Routes.APPOINTMENTS)
                         else -> n.medicineId?.let { nav.navigate(Routes.medicine(it)) }
                     }
                 }) {

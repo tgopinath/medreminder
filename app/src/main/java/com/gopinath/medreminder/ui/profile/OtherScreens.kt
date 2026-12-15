@@ -126,7 +126,7 @@ fun PremiumScreen(nav: NavHostController, vm: PremiumViewModel = hiltViewModel()
     val features = listOf(
         "Unlimited medicines" to "Free: up to 5 active", "Up to 10 family profiles" to "With their own schedules, stock and history",
         "Unlimited dose history" to "Free: last 30 days", "Custom refill alerts" to "Per-medicine thresholds and reminder dates",
-        "Export medication history" to "CSV for your doctor or records", "Advanced adherence reports" to "Per medicine and per family member",
+        "Export medication history" to "CSV, and a PDF doctor report with health logs", "Advanced adherence reports" to "Per medicine and per family member",
         "Cloud backup & sync" to "Encrypted in transit, private to you", "Multiple caregivers" to "Invite family with explicit consent",
     )
     Scaffold(topBar = { MedTopBar("", onBack = { nav.popBackStack() }) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
