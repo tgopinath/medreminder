@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MedReminder"
-include(":app")
+include(":app", ":wear", ":wearprotocol")

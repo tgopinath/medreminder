@@ -12,8 +12,13 @@ cloud sync.
 - Doctor appointments with a reminder before each visit, and a PDF doctor report.
 - Adherence percentage plus streaks (days in a row with every dose taken).
 - Family profiles, caregiver invitations (only after explicit consent), adherence history and export.
+- Wear OS app (`:wear`): today's doses on the watch, with Taken, Snooze and Skip sent back to the
+  phone over the Wear OS Data Layer and recorded there like any other tap (stock, history, alarms).
+  Phone reminder notifications also show on the watch with their actions, as Android does by default.
 - The app gives no medical advice and has no AI features. There is no drug interaction checker, on purpose:
-  that would be medical advice. Health readings are recorded, never judged as high or low.
+  that would be medical advice, and there is no free, licensed interaction dataset to build it on
+  (NLM retired the RxNav interaction API on 2 January 2024; DrugBank's interaction data needs a
+  commercial licence). Health readings are recorded, never judged as high or low.
 
 ## Project layout
 
@@ -34,6 +39,8 @@ app/src/main/java/com/gopinath/medreminder/
   sync                Firebase gateway, auth, Firestore sync + invitations, FCM, analytics
   billing             Play Billing subscription
   navigation / ui     Navigation graph and all screens (one package per feature)
+wear/                 Wear OS app (Compose for Wear OS): today's doses, Taken / Snooze / Skip
+wearprotocol/         What the phone and the watch send each other (shared by :app and :wear)
 firebase/             firestore.rules, indexes, Cloud Function for family-activity pushes
 ```
 

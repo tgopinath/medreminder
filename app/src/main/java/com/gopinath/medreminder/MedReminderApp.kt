@@ -29,6 +29,7 @@ class MedReminderApp : Application(), Configuration.Provider {
     @Inject lateinit var session: UserSession
     @Inject lateinit var sampleData: SampleData
     @Inject lateinit var analytics: Analytics
+    @Inject lateinit var wear: com.gopinath.medreminder.wear.WearBridge
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -49,6 +50,8 @@ class MedReminderApp : Application(), Configuration.Provider {
             engine.reconcile("app-start")
             Workers.ensurePeriodic(this@MedReminderApp)
         }
+        // Today's doses on a paired Wear OS watch.
+        wear.start(appScope)
         appScope.launch {
             settings.settings.map { Triple(it.notificationSound, it.vibration, it) }.distinctUntilChanged { a, b -> a.first == b.first && a.second == b.second }
                 .collect { notifier.ensureChannels(it.third) }
