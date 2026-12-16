@@ -98,11 +98,12 @@ firebase/             firestore.rules, indexes, Cloud Function for family-activi
    `reconcile()` arms reminders due in the next 48 hours, and shows a reminder at once if its time
    passed while the phone was off (before the visit only). `notifiedAt` makes each reminder show once;
    editing the time or reminder resets it. They use the "Doctor appointments" notification channel.
-11. **Wear OS.** There is no watch app. Dose notifications carry a `WearableExtender` with Taken and
+11. **Wear OS.** The `:wear` app lists today's doses (published by `WearBridge` as a Data Layer item) and sends
+   Taken / Snooze / Skip back as messages that `WearActionService` records through `DoseActions`. Dose notifications also carry a `WearableExtender` with Taken and
    Snooze 10 min, which run in the background (no phone screen opens) and share a dismissal id, so the
    bridged watch copy works on its own and clears on both devices. Alarm-style ringing is an ongoing
    foreground notification, which Wear OS doesn't normally bridge, so with *Ring like an alarm* on, the watch
-   may only see the notification left behind after ringing stops. Not yet tried on a real watch.
+   may only see the notification left behind after ringing stops; the watch app still shows the dose. Not yet tried on a real watch.
 
 MedReminder can't guarantee delivery when notifications, exact alarms or background activity are
 turned off. It says this in the app and doesn't claim otherwise.
